@@ -1,0 +1,10 @@
+{
+  "name": "@orbitpay/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:config": "node --test src/config/validate-config.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

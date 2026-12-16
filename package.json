@@ -1,0 +1,34 @@
+{
+  "name": "orbitpay-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OrbitPay AI - Phase 1 foundation workspace. No application features.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "check:foundation": "node scripts/check-foundation.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "test:config": "npm run test:config --workspace @orbitpay/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
