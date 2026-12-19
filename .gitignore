@@ -6,6 +6,12 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
+# Prisma generated client (recreated by prisma generate)
+apps/api/src/generated/
+
+# Local TLS CA certificate for the database connection (not committed)
+apps/api/certs/
+
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
@@ -155,3 +161,8 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Playwright output
+playwright-report/
+test-results/
+blob-report/

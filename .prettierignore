@@ -1,7 +1,13 @@
 node_modules/
 dist/
 coverage/
+apps/api/src/generated/
+apps/api/prisma/migrations/
 package-lock.json
 docs/
 README.md
 AGENTS.md
+apps/web/e2e/screenshots/
+playwright-report/
+test-results/
+blob-report/

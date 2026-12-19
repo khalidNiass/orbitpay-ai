@@ -1,8 +1,9 @@
-// Phase 1 foundation check. Uses Node built-ins only. No dependencies.
-// Checks workspace layout, env template completeness, secret placeholders and the CI mainnet guard.
+// Phase 1 + Phase 2 + Phase 3.1 foundation check. Uses Node built-ins only. No dependencies.
+// Checks workspace layout, env templates, secret placeholders, CI network guard and approved dependencies.
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,6 +72,22 @@ function registryNames() {
   return { web: web.sort(), api: api.sort() };
 }
 
+function compareDependencyMap(label, actual, approved) {
+  const actualMap = actual ?? {};
+  const issues = [];
+  for (const [name, version] of Object.entries(approved)) {
+    if (actualMap[name] !== version) issues.push(`${name} must be ${version}`);
+  }
+  for (const name of Object.keys(actualMap)) {
+    if (!(name in approved)) issues.push(`${name} is not approved`);
+  }
+  assert(
+    issues.length === 0,
+    `${label} matches the approved exact versions`,
+    `${label} mismatch: ${issues.join('; ')}`,
+  );
+}
+
 // 1. Workspace layout
 const requiredFiles = [
   'package.json',
@@ -81,6 +98,7 @@ const requiredFiles = [
   '.gitignore',
   '.github/workflows/ci.yml',
   'apps/web/package.json',
+  'apps/web/index.html',
   'apps/api/package.json',
   'packages/shared/package.json',
   'apps/web/.env.example',
@@ -165,23 +183,29 @@ assert(
   'api env template: STELLAR_NETWORK must be testnet',
 );
 
-// 4. No real .env files present in the repository tree
-const envFilePattern = /^\.env(\..+)?$/;
-function walk(dir) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'node_modules' || entry === '.git') continue;
-    const full = join(dir, entry);
-    const stat = statSync(full);
-    if (stat.isDirectory()) walk(full);
-    else if (envFilePattern.test(entry) && !entry.endsWith('.env.example')) {
-      fail(`real env file found: ${relative(root, full)}`);
-    }
-  }
+// 4. No real .env files are tracked or unignored in Git. A local, ignored
+// apps/api/.env is expected for development and must never be committed.
+const envFilePattern = /(^|\/)\.env(\.[^/]+)?$/;
+function gitFiles(args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((file) => file !== '');
 }
-walk(root);
-if (!failures.some((item) => item.startsWith('real env file found'))) {
-  ok('no real .env files in repository');
+let realEnvFiles = [];
+try {
+  const tracked = gitFiles(['ls-files', '-z']);
+  const untracked = gitFiles(['ls-files', '--others', '--exclude-standard', '-z']);
+  realEnvFiles = [...tracked, ...untracked].filter(
+    (file) => envFilePattern.test(file) && !file.endsWith('.env.example'),
+  );
+} catch {
+  fail('cannot inspect Git for real .env files');
 }
+assert(
+  realEnvFiles.length === 0,
+  'no tracked or unignored real .env files',
+  `real env file found: ${realEnvFiles.join(', ')}`,
+);
 
 // 5. .gitignore protects env files but allows examples
 const gitignore = read('.gitignore');
@@ -192,7 +216,7 @@ assert(
   '.gitignore must ignore .env and allow .env.example',
 );
 
-// 6. CI skeleton has no mainnet activation
+// 6. CI skeleton has no production-network activation
 const ci = read('.github/workflows/ci.yml');
 assert(
   !/mainnet/i.test(ci),
@@ -200,73 +224,157 @@ assert(
   'CI workflow must not mention or set mainnet',
 );
 
-// 7. Dependencies: approved dev tooling only, no runtime dependencies
-const pkg = JSON.parse(read('package.json'));
-const runtimeDeps = pkg.dependencies ? Object.keys(pkg.dependencies) : [];
-assert(
-  runtimeDeps.length === 0,
-  'root package.json has no runtime dependencies',
-  `root package.json has runtime dependencies: ${runtimeDeps.join(', ')}`,
-);
-
-const approvedDevDependencies = {
+// 7. Dependencies: approved root tooling and approved Phase 2 frontend packages only
+const approvedRootDevDependencies = {
   '@eslint/js': '10.0.1',
   '@types/node': '24.19.5',
   eslint: '10.17.0',
   'eslint-config-prettier': '10.2.0',
+  'eslint-plugin-react-hooks': '7.1.1',
   globals: '17.15.0',
   prettier: '3.10.3',
   typescript: '6.0.3',
   'typescript-eslint': '8.76.0',
 };
-const devDeps = pkg.devDependencies ?? {};
-const devIssues = [];
-for (const [name, version] of Object.entries(approvedDevDependencies)) {
-  if (devDeps[name] !== version) devIssues.push(`${name} must be ${version}`);
-}
-for (const name of Object.keys(devDeps)) {
-  if (!(name in approvedDevDependencies)) devIssues.push(`${name} is not approved`);
-}
+const approvedWebDependencies = {
+  '@hookform/resolvers': '7.0.22',
+  '@stellar/stellar-sdk': '17.5.0',
+  '@stellar/varial-sdk': '7.0.0',
+  '@tanstack/react-query': '5.108.7',
+  react: '19.3.1',
+  'react-dom': '19.3.1',
+  'react-hook-form': '7.93.0',
+  'react-router-dom': '7.18.8',
+  zod: '4.6.7',
+  zustand: '5.1.0',
+};
+const approvedWebDevDependencies = {
+  '@axe-core/playwright': '4.14.1',
+  '@playwright/test': '1.66.0',
+  '@testing-library/dom': '10.4.2',
+  '@testing-library/jest-dom': '8.0.0',
+  '@testing-library/react': '16.3.3',
+  '@testing-library/user-event': '14.6.15',
+  '@types/react': '19.3.4',
+  '@types/react-dom': '19.3.0',
+  '@vitejs/plugin-react': '6.3.1',
+  jsdom: '31.3.0',
+  vite: '8.4.4',
+  vitest: '5.1.2',
+};
+const approvedApiDependencies = {
+  '@prisma/adapter-pg': '7.10.1',
+  '@prisma/client': '7.10.1',
+  '@stellar/stellar-sdk': '17.5.0',
+  cors: '2.8.6',
+  express: '5.3.0',
+  helmet: '9.0.0',
+  ioredis: '6.2.0',
+  pg: '8.23.1',
+  pino: '10.4.0',
+  'pino-http': '11.0.0',
+  zod: '4.6.7',
+};
+const approvedApiDevDependencies = {
+  '@types/cors': '2.8.19',
+  '@types/express': '5.0.6',
+  '@types/pg': '8.23.1',
+  '@types/supertest': '7.2.1',
+  prisma: '7.10.1',
+  supertest: '7.3.2',
+};
+
+const pkg = JSON.parse(read('package.json'));
+const rootRuntimeDeps = pkg.dependencies ? Object.keys(pkg.dependencies) : [];
 assert(
-  devIssues.length === 0,
-  'root package.json devDependencies match the approved exact versions',
-  `root package.json devDependencies mismatch: ${devIssues.join('; ')}`,
+  rootRuntimeDeps.length === 0,
+  'root package.json has no runtime dependencies',
+  `root package.json has runtime dependencies: ${rootRuntimeDeps.join(', ')}`,
+);
+compareDependencyMap(
+  'root package.json devDependencies',
+  pkg.devDependencies,
+  approvedRootDevDependencies,
 );
 
-for (const relPath of [
-  'apps/web/package.json',
-  'apps/api/package.json',
-  'packages/shared/package.json',
-]) {
-  const workspacePkg = JSON.parse(read(relPath));
-  const count = Object.keys({
-    ...workspacePkg.dependencies,
-    ...workspacePkg.devDependencies,
-  }).length;
-  assert(
-    count === 0,
-    `${relPath}: no dependencies`,
-    `${relPath}: must not list dependencies in Phase 1`,
-  );
-}
+const expectedOverrides = {
+  '@prisma/config': { effect: '3.22.1' },
+  '@stellar/varial-sdk': { semver: '7.8.6' },
+};
+assert(
+  JSON.stringify(pkg.overrides ?? {}) === JSON.stringify(expectedOverrides),
+  'root overrides contain only the reviewed security patches',
+  'root overrides must contain only the reviewed security patches',
+);
+
+const apiPkg = JSON.parse(read('apps/api/package.json'));
+compareDependencyMap(
+  'apps/api/package.json dependencies',
+  apiPkg.dependencies,
+  approvedApiDependencies,
+);
+compareDependencyMap(
+  'apps/api/package.json devDependencies',
+  apiPkg.devDependencies,
+  approvedApiDevDependencies,
+);
+
+const sharedPkg = JSON.parse(read('packages/shared/package.json'));
+const sharedCount = Object.keys({
+  ...sharedPkg.dependencies,
+  ...sharedPkg.devDependencies,
+}).length;
+assert(
+  sharedCount === 0,
+  'packages/shared/package.json: no dependencies',
+  'packages/shared/package.json: must not list dependencies in Phase 3.1',
+);
+
+const webPkg = JSON.parse(read('apps/web/package.json'));
+compareDependencyMap(
+  'apps/web/package.json dependencies',
+  webPkg.dependencies,
+  approvedWebDependencies,
+);
+compareDependencyMap(
+  'apps/web/package.json devDependencies',
+  webPkg.devDependencies,
+  approvedWebDevDependencies,
+);
 
 const lock = JSON.parse(read('package-lock.json'));
 const lockRoot = lock.packages?.[''] ?? {};
-const lockDev = lockRoot.devDependencies ?? {};
-const lockIssues = [];
-for (const [name, version] of Object.entries(approvedDevDependencies)) {
-  if (lockDev[name] !== version) lockIssues.push(`${name} must be ${version}`);
-}
-for (const name of Object.keys(lockDev)) {
-  if (!(name in approvedDevDependencies)) lockIssues.push(`${name} is not approved`);
-}
-if (lockRoot.dependencies && Object.keys(lockRoot.dependencies).length > 0) {
-  lockIssues.push('runtime dependencies present');
-}
+compareDependencyMap(
+  'package-lock.json root devDependencies',
+  lockRoot.devDependencies,
+  approvedRootDevDependencies,
+);
 assert(
-  lockIssues.length === 0,
-  'package-lock.json root matches approved tooling only',
-  `package-lock.json root mismatch: ${lockIssues.join('; ')}`,
+  !lockRoot.dependencies || Object.keys(lockRoot.dependencies).length === 0,
+  'package-lock.json root has no runtime dependencies',
+  'package-lock.json root has runtime dependencies',
+);
+const lockWeb = lock.packages?.['apps/web'] ?? {};
+compareDependencyMap(
+  'package-lock.json apps/web dependencies',
+  lockWeb.dependencies,
+  approvedWebDependencies,
+);
+compareDependencyMap(
+  'package-lock.json apps/web devDependencies',
+  lockWeb.devDependencies,
+  approvedWebDevDependencies,
+);
+const lockApi = lock.packages?.['apps/api'] ?? {};
+compareDependencyMap(
+  'package-lock.json apps/api dependencies',
+  lockApi.dependencies,
+  approvedApiDependencies,
+);
+compareDependencyMap(
+  'package-lock.json apps/api devDependencies',
+  lockApi.devDependencies,
+  approvedApiDevDependencies,
 );
 
 // Summary

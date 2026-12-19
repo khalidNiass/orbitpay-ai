@@ -14,7 +14,7 @@
 - One account per Stellar wallet address **per network** (`UNIQUE(walletAddress, network)`).
 - Every user-owned row includes `userId`; every query filters by the session `userId`.
 - No private keys, recovery phrases or wallet passwords are stored (NR-001, NR-014).
-- Monetary values are stored as **decimal strings or integer stroops** — never floating point. Recommended: `Decimal(20,7)` strings for Stellar amounts (7 decimal places) or `BIGINT` stroops; the choice is fixed once in the migration and documented in the schema comments.
+- Monetary values are stored as **decimal strings or integer stroops** — never floating point. **Phase 3.2 choice (fixed in the initial migration):** PostgreSQL `NUMERIC(20,7)` through Prisma `Decimal`. API responses use fixed-scale decimal strings (for example `"25.0000000"`). Services must not convert money to JS floats for arithmetic. This is documented in the schema comments.
 - Timestamps are UTC (`TIMESTAMPTZ`).
 - Security/audit records are retained for **one year**.
 
@@ -111,11 +111,13 @@ Rule: single-use; verification attempts consume the challenge even on failure (p
 | userId | String | PK, FK → User.id |
 | theme | Enum | `LIGHT`, `DARK`, `SYSTEM` (default `SYSTEM`) |
 | language | String | BCP-47, default `en` |
-| fiatCurrency | String | default per OD-012, e.g., `USD` only after confirmed |
+| fiatCurrency | String? | nullable; default `null` until OD-012 confirms a currency list |
 | saveConversations | Boolean | default true |
 | analyticsOptIn | Boolean | default false |
-| notifications | JSON | typed object matching NotificationPreference |
+| notifications | JSON? | nullable; default `null`; typed object matching NotificationPreference |
 | updatedAt | DateTime | |
+
+API read behaviour (Phase 9 Stage 2): if no row exists, the preferences API returns the approved defaults without inserting a row. A row is created on the first successful update. Setting `saveConversations` to `false` does not delete or hide existing AI conversations.
 
 ### 3.6 Contact (`DB-006`)
 | Column | Type | Rules |
@@ -386,6 +388,10 @@ Account deletion endpoint: revokes all sessions, sets `User.status = DELETED`, s
 ## 8. Migrations and Phase 3 Baseline
 
 Phase 3 creates the Prisma schema for `User`, `Wallet`, `Session`, `AuthChallenge`, `UserPreference`, `AuditLog`, `SecurityEvent` and `SpendingLimit` base tables; later phases add the remaining models in the phase that first needs them. Every migration is reviewed and must not include destructive changes without explicit approval.
+
+**Phase 3.2 schema foundation (2026-12-18):** the Prisma 7 schema is in `apps/api/prisma/schema.prisma`. The initial migration is `apps/api/prisma/migrations/20261218000000_init/migration.sql` and creates exactly those eight tables plus their enums, indexes and foreign keys. `SpendingLimit.max_per_transaction` and `daily_limit` use `DECIMAL(20,7)` with positive-value CHECK constraints; `warning_threshold_pct` is constrained to 50–95. Audit and security events use `ON DELETE SET NULL` instead of cascade so audit history is not silently removed. `UserPreference.fiat_currency` is nullable until OD-012 defines the currency list; no currency default is assumed. `AuthChallenge` has no user foreign key because it is created before authentication. The generated Prisma client is not committed. Runtime and migrations use one Supabase Session Pooler `DATABASE_URL` with `sslmode=require`; `DIRECT_URL` is not used.
+
+**Phase 9 Stage 2 schema step (2026-12-19):** `apps/api/prisma/migrations/20261219010000_phase9_ai_conversations/migration.sql` adds the `AiMessageRole` enum (`USER`, `ASSISTANT`, `TOOL`), the `ai_conversations` and `ai_messages` tables, and the nullable `payment_intents.conversation_id` reference. `ai_conversations.user_id` cascades on user delete. `ai_messages.conversation_id` cascades on conversation delete and has the `ai_messages_token_count_non_negative` CHECK constraint (`NULL` or `>= 0`). `payment_intents.conversation_id` uses `ON DELETE SET NULL`, so deleting a conversation never deletes payment rows. Indexes are `ai_conversations(user_id, updated_at)`, `ai_messages(conversation_id, created_at)` and `payment_intents(conversation_id)`. The migration is additive only and does not modify existing tables or data except for adding the nullable payment reference column.
 
 ## 9. Open Database Questions
 

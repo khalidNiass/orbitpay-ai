@@ -1,0 +1,3083 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "OrbitPay AI API",
+    "version": "0.1.0",
+    "description": "OrbitPay AI API contract. Includes Phase 5 auth, Phase 7 payments, Phase 8 transactions, and Phase 9 Stage 1/Stage 2 AI messages, conversations and user preferences. /api/docs is served only outside production."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current API origin"
+    }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness check",
+        "tags": ["Health"],
+        "responses": {
+          "200": {
+            "description": "API process is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "operationId": "getReady",
+        "summary": "Readiness check",
+        "description": "Checks the database and Redis. Returns 503 when a required dependency is unavailable or not configured.",
+        "tags": ["Health"],
+        "responses": {
+          "200": {
+            "description": "API is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/challenge": {
+      "post": {
+        "operationId": "createAuthChallenge",
+        "summary": "Create a wallet sign-in challenge",
+        "description": "Creates a single-use SEP-53 sign-in challenge bound to a Stellar Testnet public key. The challenge expires within five minutes. Rate limited per IP and wallet. Mainnet is disabled.",
+        "tags": ["Authentication"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthChallengeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Challenge created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or wrong network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rate-limit store unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "operationId": "verifyAuthChallenge",
+        "summary": "Verify a signed SEP-53 challenge",
+        "description": "Atomically consumes the single-use challenge, verifies the 64-byte Ed25519 SEP-53 signature, creates or reuses the wallet account, starts a seven-day server-side session and sets the HttpOnly Secure SameSite=Strict refresh cookie. The raw refresh token is never returned in the body.",
+        "tags": ["Authentication"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated session",
+            "headers": {
+              "Set-Cookie": {
+                "description": "orbit_refresh cookie (HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or wrong network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired, reused or mismatched challenge or signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rate-limit store unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refreshAuthSession",
+        "summary": "Rotate the refresh token and issue a new access token",
+        "description": "Uses the orbit_refresh cookie only. Rotates the opaque refresh token (single use), updates the hashed session record and returns a new 15-minute access token. Requires the exact configured Origin. Expired or revoked sessions return 401 and clear the cookie.",
+        "tags": ["Authentication"],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session refreshed",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Rotated orbit_refresh cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Rate-limit store unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logoutAuthSession",
+        "summary": "Revoke the current session",
+        "description": "Revokes the current server-side session immediately and clears the refresh cookie. Idempotent. Requires the exact configured Origin. Accepts the refresh cookie and optionally a bearer access token.",
+        "tags": ["Authentication"],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked and cookie cleared"
+          },
+          "403": {
+            "description": "Origin not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Rate-limit store unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "get": {
+        "operationId": "listAuthSessions",
+        "summary": "List active sessions for the authenticated user",
+        "description": "Returns active non-revoked sessions. The access token is checked against the database on every request so revocation takes effect immediately.",
+        "tags": ["Authentication"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/options": {
+      "get": {
+        "operationId": "getPaymentOptions",
+        "summary": "Get payment configuration for the authenticated wallet",
+        "description": "Returns Testnet payment availability and the server-resolved asset allowlist. USDC is included only when explicitly allowlisted by the server and a valid Testnet issuer is configured. Mainnet is disabled.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents": {
+      "post": {
+        "operationId": "preparePaymentIntent",
+        "summary": "Prepare a payment intent and fee estimate",
+        "description": "Validates the recipient against Stellar Testnet Horizon, the allowlisted asset, amount precision, server-side balance, spending limits and current network fee. No transaction is built, signed or broadcast by the server. Requires an Idempotency-Key header (UUID) or body idempotencyKey; replayed keys with the same payload return the original intent.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreparePaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of the prepared intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparePaymentResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Payment intent prepared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparePaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid recipient, asset or amount",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Spending limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Payments disabled or Horizon unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}": {
+      "get": {
+        "operationId": "getPaymentIntent",
+        "summary": "Read an owned payment intent",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentIntentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Intent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}/authorize": {
+      "post": {
+        "operationId": "authorizePaymentIntent",
+        "summary": "Authorize a prepared payment and reserve spending limit",
+        "description": "Atomically reserves the amount (plus fee for XLM) against the daily spending limit and returns the sequence and max time used by the client to build the unsigned Testnet transaction. The server does not sign or broadcast.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized for wallet signing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizePaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Spending limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Intent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Intent expired or invalid state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}/reject": {
+      "post": {
+        "operationId": "rejectPaymentIntent",
+        "summary": "Reject a payment and release its spending reservation",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentIntentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Intent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}/signed": {
+      "post": {
+        "operationId": "registerSignedPayment",
+        "summary": "Validate and register a wallet-signed transaction",
+        "description": "Decodes the signed Testnet transaction without signing. Verifies the source, single payment operation, destination, asset and issuer, normalized amount, memo, fee, sequence, timebounds and a valid Ed25519 signature for the session wallet before storing its hash.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignedPaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed transaction registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentIntentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Signing window expired or duplicate payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Signed transaction does not match the reviewed payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}/submitted": {
+      "post": {
+        "operationId": "markPaymentSubmitted",
+        "summary": "Record a broadcast hint and verify against Horizon",
+        "description": "A broadcast hint is never treated as final confirmation or failure. The server independently checks Stellar Testnet Horizon and only reports success after a validated ledger match.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmittedPaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verification result or pending state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Transaction hash mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/intents/{id}/verify": {
+      "post": {
+        "operationId": "verifyPaymentIntent",
+        "summary": "Verify a signed transaction on Stellar Testnet Horizon",
+        "description": "Requires a validated ledger (ledger > 0 and <= latest ledger) and checks hash, source, destination, asset, issuer, amount, memo and successful result. Absent transactions stay pending or verification_required until the timebound plus grace period marks them expired.",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verification result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyPaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Horizon unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/docs": {
+      "get": {
+        "operationId": "getOpenApiDocument",
+        "summary": "OpenAPI document",
+        "description": "Served only in non-production environments. Returns 404 in production.",
+        "tags": ["Documentation"],
+        "responses": {
+          "200": {
+            "description": "OpenAPI document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in production",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/conversations": {
+      "get": {
+        "operationId": "listAiConversations",
+        "summary": "List conversation metadata for the authenticated user",
+        "description": "Returns only the authenticated session user's conversation metadata (id, title, createdAt, updatedAt), ordered by updatedAt DESC, id DESC. Messages are not returned. Pagination: page default 1, limit default 20, maximum 50; unknown query parameters and client-supplied userId are rejected. GET never writes, calls an AI provider or checks the saveConversations setting. Database failures return 503 DATABASE_UNAVAILABLE with a safe generic message.",
+        "tags": ["AI"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated conversation metadata for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination or unknown query parameters (VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearAiConversations",
+        "summary": "Delete all conversations for the authenticated user",
+        "description": "Deletes all conversations and messages belonging to the authenticated session user. Always works, including when saveConversations is false. Other users and payment/transaction/audit records are not deleted. Associated payment intent conversation references are cleared by the database ON DELETE SET NULL rule. Unknown query parameters and client-supplied userId are rejected.",
+        "tags": ["AI"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Number of conversations deleted for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationClearResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown query parameters (VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/conversations/{id}": {
+      "get": {
+        "operationId": "getAiConversation",
+        "summary": "Read one owned conversation and its messages",
+        "description": "Returns conversation metadata and paginated USER and ASSISTANT messages for the authenticated session user. The id must be a UUID. Foreign and missing conversations return the same 404 NOT_FOUND response. Messages are ordered by createdAt ASC, id ASC and omit internal fields such as toolCalls. Stored structured data is strictly validated before return; corrupted or invalid structured data is returned as null. TOOL messages are never returned. Pagination: page default 1, limit default 50, maximum 100. Existing conversations remain readable when saveConversations is false. Database failures return 503 DATABASE_UNAVAILABLE with a safe generic message.",
+        "tags": ["AI"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation metadata with a page of USER and ASSISTANT messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, pagination or unknown query parameters (VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Conversation missing or not owned by the authenticated user (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAiConversation",
+        "summary": "Delete one owned conversation",
+        "description": "Deletes one conversation belonging to the authenticated session user. The id must be a UUID. Foreign and missing conversations return the same 404 NOT_FOUND response. Success returns 204. Database cascades delete messages and set associated payment intent conversation references to NULL. Payment records, transactions and audit records are never deleted. Existing conversations remain deletable when saveConversations is false.",
+        "tags": ["AI"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Conversation deleted"
+          },
+          "400": {
+            "description": "Invalid UUID or unknown query parameters (VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Conversation missing or not owned by the authenticated user (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/messages": {
+      "post": {
+        "operationId": "sendAiMessage",
+        "summary": "Send a message to the OrbitPay AI assistant (API-010, Stage 2)",
+        "description": "Authenticated AI message endpoint. When saveConversations is true, a new conversation is created or the owned conversationId is loaded, server-owned history is used, client ephemeralHistory is ignored, and the screened USER message and validated ASSISTANT message are saved as one atomic pair. Response conversationId and message.id are then non-null. Foreign or missing conversationId values return 404 NOT_FOUND before provider calls. When saveConversations is false, the endpoint is stateless: bounded ephemeralHistory is used, nothing is written, response IDs are null, and a non-null conversationId returns 409 CONFLICT before provider calls or writes. Message and history content are screened for secrets before any provider call, logging or storage; secret input returns a SECRET_INPUT refusal and is never persisted. Payment drafts are read-only and never create or reserve a PaymentIntent. AI rate limiting and the daily message cap require Redis and fail closed with 503 RATE_LIMIT_UNAVAILABLE when Redis is unavailable. Returns 503 AI_UNAVAILABLE when providers are not configured, both fail, or output cannot be validated safely after one repair attempt. Database failures return 503 DATABASE_UNAVAILABLE with a safe generic message.",
+        "tags": ["AI"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical AI transport response (07 §9.2)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed (VALIDATION_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Conversation missing or not owned by the authenticated user (NOT_FOUND), returned before provider calls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conversationId supplied while conversation saving is disabled (CONFLICT), returned before provider calls or writes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "AI rate limit or daily message cap reached (AI_RATE_LIMITED) with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AI providers unavailable, not configured or output rejected (AI_UNAVAILABLE), Redis rate-limit store unavailable (RATE_LIMIT_UNAVAILABLE), or database unavailable (DATABASE_UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "List wallet-scoped Stellar Testnet transaction history",
+        "description": "Returns merged transaction history for the authenticated session wallet on Stellar Testnet. Horizon account transactions are fetched server-side and merged with existing OrbitPay AI TransactionRecord and PaymentIntent rows. The wallet is always taken from the authenticated session; client-supplied wallet parameters, unknown query parameters and non-Testnet networks are rejected. USDC is included only when the server asset allowlist and a valid USDC issuer are configured; unsupported assets are excluded and counted. Pending, failed and unverified transactions never become SUCCESSFUL. A Horizon timeout or outage returns 503 NETWORK_UNAVAILABLE.",
+        "tags": ["Transactions"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "network",
+            "in": "query",
+            "required": false,
+            "description": "Optional explicit network; only testnet is accepted.",
+            "schema": {
+              "type": "string",
+              "enum": ["testnet"]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["SENT", "RECEIVED"]
+            }
+          },
+          {
+            "name": "asset",
+            "in": "query",
+            "required": false,
+            "description": "Supported asset code (XLM or configured USDC).",
+            "schema": {
+              "type": "string",
+              "maxLength": 10
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["SUCCESSFUL", "FAILED", "PENDING", "UNVERIFIED"]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["ORBITPAY_AI", "EXTERNAL"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive start date (YYYY-MM-DD UTC).",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive end date (YYYY-MM-DD UTC).",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search by transaction hash, address, counterparty or memo.",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated transaction history with summary and supported assets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters or unsupported asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stellar Horizon unavailable or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{id}": {
+      "get": {
+        "operationId": "getTransaction",
+        "summary": "Read a wallet-scoped transaction detail verified against Horizon",
+        "description": "Returns one transaction entry for the authenticated session wallet. The id is <txHash>:<operationIndex>. Details are re-verified against Stellar Testnet Horizon; records belonging to another wallet or user are not returned. External Horizon rows remain EXTERNAL and are not labelled as OrbitPay AI verified. Unverified or pending records are never reported as SUCCESSFUL.",
+        "tags": ["Transactions"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}:[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed transaction identifier or unsupported network/asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Transaction not found for this wallet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stellar Horizon unavailable or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/preferences": {
+      "get": {
+        "operationId": "getUserPreferences",
+        "summary": "Read preferences for the authenticated user",
+        "description": "Returns the preferences for the authenticated session user. If no preference row exists, returns the approved defaults without inserting a row: theme SYSTEM, language en, fiatCurrency null, saveConversations true, analyticsOptIn false and notifications null. The user is always taken from the authenticated session. Database failures return 503 DATABASE_UNAVAILABLE with a safe generic message.",
+        "tags": ["Users"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferences for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateUserPreferences",
+        "summary": "Update preferences for the authenticated user",
+        "description": "Strict partial update of the authenticated session user's preferences. Unknown fields, invalid types or values and empty bodies are rejected with 400 VALIDATION_ERROR. Unspecified fields keep their current values. Nullable fields can be set explicitly to null. Changing saveConversations to false does not delete or hide existing conversations. The user is always taken from the authenticated session. Database failures return 503 DATABASE_UNAVAILABLE with a safe generic message.",
+        "tags": ["Users"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserPreferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated preferences for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "version", "timestamp"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "version": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReadyResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "version", "timestamp", "checks", "notes"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ready", "not_ready"]
+          },
+          "version": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["configuration", "database", "redis"],
+            "properties": {
+              "configuration": {
+                "type": "string",
+                "enum": ["ok"]
+              },
+              "database": {
+                "type": "string",
+                "enum": ["ok", "unavailable"]
+              },
+              "redis": {
+                "type": "string",
+                "enum": ["ok", "unavailable", "not_configured"]
+              }
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "message", "requestId"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_ERROR",
+                  "EXPORT_TOO_LARGE",
+                  "UNAUTHENTICATED",
+                  "INVALID_SIGNATURE",
+                  "SESSION_REVOKED",
+                  "WRONG_NETWORK",
+                  "FORBIDDEN",
+                  "NOT_FOUND",
+                  "CONFLICT",
+                  "IDEMPOTENCY_CONFLICT",
+                  "PAYLOAD_TOO_LARGE",
+                  "UNPROCESSABLE",
+                  "RATE_LIMITED",
+                  "AI_RATE_LIMITED",
+                  "RATE_LIMIT_UNAVAILABLE",
+                  "NETWORK_UNAVAILABLE",
+                  "AI_UNAVAILABLE",
+                  "PAYMENTS_DISABLED",
+                  "DATABASE_UNAVAILABLE",
+                  "INVALID_RECIPIENT",
+                  "UNSUPPORTED_ASSET",
+                  "AMOUNT_INVALID",
+                  "INSUFFICIENT_BALANCE",
+                  "LIMIT_NOT_CONFIGURED",
+                  "LIMIT_EXCEEDED",
+                  "WALLET_MISMATCH",
+                  "INTENT_EXPIRED",
+                  "INTENT_NOT_SIGNED",
+                  "XDR_MISMATCH",
+                  "DUPLICATE_PAYMENT",
+                  "VERIFICATION_FAILED",
+                  "INTERNAL_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "details": {}
+            }
+          }
+        }
+      },
+      "AuthChallengeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["publicKey", "network"],
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "description": "Stellar account public key (StrKey G...)"
+          },
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["LOGIN"]
+          }
+        }
+      },
+      "AuthChallengeResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["challengeId", "purpose", "message", "expiresAt"],
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["LOGIN"]
+          },
+          "message": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuthVerifyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["challengeId", "publicKey", "network", "signedMessage"],
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["LOGIN"]
+          },
+          "signedMessage": {
+            "type": "string",
+            "description": "Base64-encoded 64-byte Ed25519 SEP-53 signature"
+          }
+        }
+      },
+      "AuthUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "walletAddress", "network", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "walletAddress": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuthSessionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["accessToken", "expiresAt", "sessionExpiresAt", "user"],
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "HS256 JWT access token (15 minutes)"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sessionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        }
+      },
+      "AuthSessionItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "createdAt", "lastUsedAt", "expiresAt", "current"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuthSessionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthSessionItem"
+            }
+          }
+        }
+      },
+      "PaymentAsset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "issuer", "assetKey"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["XLM", "USDC"]
+          },
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "assetKey": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentOptionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["network", "networkPassphrase", "paymentsEnabled", "assets", "usdcProblem"],
+        "properties": {
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "networkPassphrase": {
+            "type": "string"
+          },
+          "paymentsEnabled": {
+            "type": "boolean"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAsset"
+            }
+          },
+          "usdcProblem": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["not_approved", "invalid_issuer", null]
+          }
+        }
+      },
+      "PaymentWarning": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["maxPerTransaction", "dailyLimit", "remainingToday"],
+        "properties": {
+          "maxPerTransaction": {
+            "type": "string"
+          },
+          "dailyLimit": {
+            "type": "string"
+          },
+          "remainingToday": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentIntent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "network",
+          "sourceAddress",
+          "recipientAddress",
+          "assetCode",
+          "assetIssuer",
+          "amount",
+          "feeStroops",
+          "feeXlm",
+          "totalDebit",
+          "sequence",
+          "createdAt",
+          "expiresAt",
+          "authorizationExpiresAt",
+          "txMaxTime",
+          "txHash",
+          "failureReason",
+          "warnings",
+          "explorerUrl",
+          "verifiedLedger"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PREPARED",
+              "AWAITING_APPROVAL",
+              "SIGNED",
+              "SUBMITTED",
+              "PENDING_VERIFICATION",
+              "VERIFICATION_REQUIRED",
+              "SUCCESSFUL",
+              "FAILED",
+              "REJECTED_BY_USER",
+              "EXPIRED"
+            ]
+          },
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "sourceAddress": {
+            "type": "string"
+          },
+          "recipientAddress": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string",
+            "enum": ["XLM", "USDC"]
+          },
+          "assetIssuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string"
+          },
+          "feeStroops": {
+            "type": "integer",
+            "nullable": true
+          },
+          "feeXlm": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalDebit": {
+            "type": "string",
+            "nullable": true
+          },
+          "sequence": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "authorizationExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "txMaxTime": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentWarning"
+            }
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "verifiedLedger": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "PreparePaymentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["recipient", "assetCode", "amount"],
+        "properties": {
+          "recipient": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["MANUAL"]
+          },
+          "idempotencyKey": {
+            "type": "string"
+          }
+        }
+      },
+      "PreparePaymentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["intent", "limits", "expiresAt"],
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/PaymentIntent"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PaymentLimits"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaymentIntentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["intent"],
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/PaymentIntent"
+          }
+        }
+      },
+      "AuthorizePaymentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorizationExpiresAt",
+          "txMaxTime",
+          "networkPassphrase",
+          "baseFeeStroops",
+          "sequence",
+          "intent"
+        ],
+        "properties": {
+          "authorizationExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "txMaxTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "networkPassphrase": {
+            "type": "string"
+          },
+          "baseFeeStroops": {
+            "type": "integer"
+          },
+          "sequence": {
+            "type": "string"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/PaymentIntent"
+          }
+        }
+      },
+      "SignedPaymentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signedXdr"],
+        "properties": {
+          "signedXdr": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmittedPaymentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["txHash", "outcomeHint"],
+        "properties": {
+          "txHash": {
+            "type": "string"
+          },
+          "outcomeHint": {
+            "type": "string",
+            "enum": ["ACCEPTED", "SUBMITTED", "ERROR"]
+          },
+          "errorCode": {
+            "type": "string"
+          }
+        }
+      },
+      "VerifyPaymentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "txHash", "ledger", "explorerUrl", "intent"],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "ledger": {
+            "type": "integer",
+            "nullable": true
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "intent": {
+            "$ref": "#/components/schemas/PaymentIntent"
+          }
+        }
+      },
+      "TransactionEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "network",
+          "txHash",
+          "ledger",
+          "operationIndex",
+          "direction",
+          "source",
+          "isOrbitPayAi",
+          "orbitPayVerified",
+          "status",
+          "confirmation",
+          "sender",
+          "recipient",
+          "counterparty",
+          "assetCode",
+          "assetIssuer",
+          "amount",
+          "feeStroops",
+          "feeXlm",
+          "memo",
+          "createdAt",
+          "explorerUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}:[0-9]+$"
+          },
+          "network": {
+            "type": "string",
+            "enum": ["testnet"]
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer",
+            "nullable": true
+          },
+          "operationIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["SENT", "RECEIVED"]
+          },
+          "source": {
+            "type": "string",
+            "enum": ["ORBITPAY_AI", "EXTERNAL"]
+          },
+          "isOrbitPayAi": {
+            "type": "boolean"
+          },
+          "orbitPayVerified": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["SUCCESSFUL", "FAILED", "PENDING", "UNVERIFIED"]
+          },
+          "confirmation": {
+            "type": "string",
+            "enum": ["LEDGER", "PENDING", "UNVERIFIED"]
+          },
+          "sender": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "counterparty": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "assetIssuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string"
+          },
+          "feeStroops": {
+            "type": "integer",
+            "nullable": true
+          },
+          "feeXlm": {
+            "type": "string",
+            "nullable": true
+          },
+          "memo": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "explorerUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TransactionSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "sent",
+          "received",
+          "successful",
+          "failed",
+          "pending",
+          "unverified",
+          "confirmed",
+          "orbitPay",
+          "external"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "received": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "successful": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unverified": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "orbitPay": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "external": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "TransactionListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "hasMore",
+          "summary",
+          "supportedAssets",
+          "excludedUnsupportedCount",
+          "meta"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionEntry"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TransactionSummary"
+          },
+          "supportedAssets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAsset"
+            }
+          },
+          "excludedUnsupportedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meta": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["horizonFetchedAt", "windowLimit", "windowFilled"],
+            "properties": {
+              "horizonFetchedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "windowLimit": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "windowFilled": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "TransactionDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["transaction"],
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionEntry"
+          }
+        }
+      },
+      "AiMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Optional owned conversation UUID. When saving is enabled, missing or foreign IDs return 404 before provider calls. When saving is disabled, a non-null value returns 409 CONFLICT before provider calls or writes."
+          },
+          "ephemeralHistory": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Bounded client-held history used only when conversation saving is disabled. Ignored when saving is enabled; server-owned conversation history is used instead.",
+            "items": {
+              "$ref": "#/components/schemas/AiHistoryMessage"
+            }
+          },
+          "clientContext": {
+            "$ref": "#/components/schemas/AiClientContext"
+          }
+        }
+      },
+      "AiHistoryMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "content"],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["USER", "ASSISTANT"]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "AiClientContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "locale": {
+            "type": "string",
+            "enum": ["en"]
+          }
+        }
+      },
+      "AiMessageResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["conversationId", "message", "result"],
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "message": {
+            "$ref": "#/components/schemas/AiMessage"
+          },
+          "result": {
+            "$ref": "#/components/schemas/AiResult"
+          }
+        }
+      },
+      "AiMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "role", "content", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "enum": ["ASSISTANT"]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiMissingField": {
+        "type": "string",
+        "enum": ["RECIPIENT", "AMOUNT", "ASSET", "CONTACT_DISAMBIGUATION"]
+      },
+      "AiWarning": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["INFO", "WARNING", "DANGER"]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "AiPaymentCard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "recipientType",
+          "recipientAddress",
+          "contactId",
+          "recipientName",
+          "assetCode",
+          "assetIssuer",
+          "amount",
+          "memo",
+          "missingFields",
+          "warnings"
+        ],
+        "properties": {
+          "recipientType": {
+            "type": "string",
+            "enum": ["ADDRESS"],
+            "nullable": true,
+            "description": "Stage 1 allows only ADDRESS drafts (or null on a partial clarification card). CONTACT drafts are rejected until contact lookup exists."
+          },
+          "recipientAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Always null in Stage 1; contact lookup is not available."
+          },
+          "recipientName": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true,
+            "description": "Always null in Stage 1; unverified contact names are rejected."
+          },
+          "assetCode": {
+            "type": "string",
+            "enum": ["XLM", "USDC"],
+            "nullable": true
+          },
+          "assetIssuer": {
+            "type": "string",
+            "nullable": true,
+            "description": "Server-set from the network allowlist; null for XLM. The model never supplies it."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,7})?$",
+            "nullable": true
+          },
+          "memo": {
+            "type": "string",
+            "maxLength": 28,
+            "nullable": true
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiMissingField"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiWarning"
+            },
+            "description": "Server-computed warnings. The model never supplies them."
+          }
+        }
+      },
+      "AiTextResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "text"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["TEXT"]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "AiPaymentDraftResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "status", "draft"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["PAYMENT_DRAFT"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT"]
+          },
+          "draft": {
+            "$ref": "#/components/schemas/AiPaymentCard"
+          }
+        }
+      },
+      "AiClarificationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "status", "clarificationQuestion", "draft", "missingFields"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["CLARIFICATION"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["AWAITING_CLARIFICATION"]
+          },
+          "clarificationQuestion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "draft": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiPaymentCard"
+              }
+            ]
+          },
+          "missingFields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/AiMissingField"
+            }
+          }
+        }
+      },
+      "AiRefusalResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "status", "reasonCode", "safetyNotice"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["REFUSAL"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["REFUSED"]
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": ["OUT_OF_SCOPE", "POLICY_CONFLICT", "SECRET_INPUT", "SECURITY"]
+          },
+          "safetyNotice": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          }
+        }
+      },
+      "AiResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AiTextResult"
+          },
+          {
+            "$ref": "#/components/schemas/AiPaymentDraftResult"
+          },
+          {
+            "$ref": "#/components/schemas/AiClarificationResult"
+          },
+          {
+            "$ref": "#/components/schemas/AiRefusalResult"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "AiConversationMetadata": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiConversationMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "role", "content", "structured", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["USER", "ASSISTANT"]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "structured": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiResult"
+              }
+            ],
+            "description": "Strictly validated stored structured result for ASSISTANT messages. Invalid or corrupted stored data is returned as null. Always null for USER messages."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiConversationListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "total", "page", "limit", "totalPages", "hasMore"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiConversationMetadata"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AiConversationDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["conversation", "messages", "total", "page", "limit", "totalPages", "hasMore"],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/AiConversationMetadata"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiConversationMessage"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total number of USER and ASSISTANT messages in the conversation."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AiConversationClearResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["deleted"],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "UserNotificationPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["paymentResults", "limitWarnings", "securityAlerts", "productNews"],
+        "properties": {
+          "paymentResults": {
+            "type": "boolean"
+          },
+          "limitWarnings": {
+            "type": "boolean"
+          },
+          "securityAlerts": {
+            "type": "boolean"
+          },
+          "productNews": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "theme",
+          "language",
+          "fiatCurrency",
+          "saveConversations",
+          "analyticsOptIn",
+          "notifications"
+        ],
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": ["LIGHT", "DARK", "SYSTEM"]
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en"]
+          },
+          "fiatCurrency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "nullable": true
+          },
+          "saveConversations": {
+            "type": "boolean"
+          },
+          "analyticsOptIn": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserNotificationPreferences"
+              }
+            ]
+          }
+        }
+      },
+      "UpdateUserPreferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": ["LIGHT", "DARK", "SYSTEM"]
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en"]
+          },
+          "fiatCurrency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "nullable": true
+          },
+          "saveConversations": {
+            "type": "boolean"
+          },
+          "analyticsOptIn": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserNotificationPreferences"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "orbit_refresh"
+      }
+    }
+  }
+}

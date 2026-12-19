@@ -54,7 +54,7 @@ This document defines the plan, required evidence and honesty rules for submitti
 
 ## 5. Demo Script (planned)
 
-1. Open Landing page; show the headline and the workflow illustration briefly.
+1. Open Landing page; show the approved headline, early-preview status and illustrative dashboard preview briefly.
 2. Connect Freighter on Testnet; show the challenge message and approval.
 3. Dashboard: real XLM and USDC balances, network badge, receive QR.
 4. AI Assistant: type "Send 5 XLM to Alice"; show either draft or clarification. Show contact lookup without modification.
@@ -73,7 +73,7 @@ This document defines the plan, required evidence and honesty rules for submitti
 - One-line summary: "Describe a Stellar payment in plain language; review it, sign it in your own wallet, and see it verified on-chain."
 - Track(s): to be selected by the owner.
 - Tech stack: from [04-TECHNOLOGY-STACK.md](./04-TECHNOLOGY-STACK.md).
-- How it works: summary of the 12-step payment lifecycle defined in [01-PRODUCT-REQUIREMENTS.md](./01-PRODUCT-REQUIREMENTS.md) §6.0.
+- How it works: summary of the intended four-step workflow on the landing page (Describe, Review, Approve, Verify); the full payment lifecycle remains in [01-PRODUCT-REQUIREMENTS.md](./01-PRODUCT-REQUIREMENTS.md) §6.0.
 - Security model: no key handling, Freighter signing, backend verification, limits, structured AI.
 - What was built during the hackathon: accurate phase list with dates.
 - Links: live app, repository, demo video, testnet hashes.
@@ -90,7 +90,7 @@ This document defines the plan, required evidence and honesty rules for submitti
 - Spending limits govern OrbitPay AI flows only.
 - No external security audit.
 - Test coverage numbers as measured; any untested edges listed.
-- Pricing plans shown but not final; no billing implemented.
+- The current landing page does not display pricing plans; no billing is implemented.
 
 ## 8. Submission Checklist
 

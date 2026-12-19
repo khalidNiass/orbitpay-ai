@@ -106,10 +106,12 @@ Repeating a payment always needs a new review and a new approval in Freighter.
 
 ## 7. Transaction History
 
-- Shows all activity of your connected wallet: payments made in OrbitPay AI and payments made elsewhere with the same wallet.
-- Filter by date, asset, status, source (OrbitPay AI / External), direction, or search by transaction hash, address, recipient or memo.
-- Open a transaction to see its details, verification state and explorer link.
-- Export the filtered list as CSV.
+- Shows recent activity of your connected, signed-in Testnet wallet: payments prepared in OrbitPay AI and payments made elsewhere with the same wallet (latest 200 transactions from Horizon).
+- Filter by date, asset, direction (All / Sent / Received), or search by transaction hash, address or memo. Filters are kept in the page URL.
+- Open a transaction to see its details verified against Horizon, the verification state, copy controls and a Stellar Expert Testnet link.
+- Pending, unverified and failed transactions are clearly labelled and are never shown as successful. Preparing or rejecting a payment in OrbitPay AI is not shown as a completed transfer.
+- Empty states explain whether the wallet has no Testnet transactions yet or no transactions match the current filters.
+- CSV export is not available yet in this increment.
 
 ## 8. Wallet Management
 

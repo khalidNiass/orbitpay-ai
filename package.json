@@ -2,7 +2,7 @@
   "name": "orbitpay-ai",
   "version": "0.1.0",
   "private": true,
-  "description": "OrbitPay AI - Phase 1 foundation workspace. No application features.",
+  "description": "OrbitPay AI - Stellar payment assistant. Phase 2 frontend foundation.",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=24 <25",
@@ -17,18 +17,37 @@
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0"
   },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    },
+    "@stellar/varial-sdk": {
+      "semver": "7.8.6"
+    }
+  },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "check:foundation": "node scripts/check-foundation.mjs",
+    "check:openapi": "node scripts/check-openapi.mjs",
+    "db:generate": "npm run db:generate --workspace @orbitpay/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace @orbitpay/api",
+    "db:migrate:status": "npm run db:migrate:status --workspace @orbitpay/api",
+    "db:validate": "npm run db:validate --workspace @orbitpay/api",
+    "dev:api": "npm run dev --workspace @orbitpay/api",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
+    "start:api": "npm run start --workspace @orbitpay/api",
+    "test:api": "npm run test --workspace @orbitpay/api",
     "test:config": "npm run test:config --workspace @orbitpay/api",
+    "test:e2e": "npm run test:e2e --workspace @orbitpay/web",
+    "test:web": "npm run test --workspace @orbitpay/web",
     "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

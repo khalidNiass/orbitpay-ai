@@ -1,0 +1,74 @@
+:root {
+  /* Approved core palette */
+  --color-space-navy: #071426;
+  --color-electric-blue: #2563eb;
+  --color-slate-navy: #17263b;
+  --color-white: #ffffff;
+
+  /* Approved semantic status palette */
+  --color-success: #15803d;
+  --color-success-bg: #dcfce7;
+  --color-success-text: #14532d;
+  --color-warning: #b45309;
+  --color-warning-bg: #fef3c7;
+  --color-warning-text: #78350f;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fee2e2;
+  --color-danger-text: #7f1d1d;
+  --color-info: #1d4ed8;
+  --color-info-bg: #dbeafe;
+  --color-info-text: #1e3a8a;
+
+  /* Spacing scale (4 px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(7, 20, 38, 0.06);
+  --shadow-md: 0 4px 16px rgba(7, 20, 38, 0.08);
+
+  /* Typography */
+  --font-family:
+    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-display: clamp(2.25rem, 5vw, 3.5rem);
+  --font-h1: 1.875rem;
+  --font-h2: 1.5rem;
+  --font-h3: 1.125rem;
+  --font-body: 1rem;
+  --font-small: 0.875rem;
+  --font-caption: 0.75rem;
+  --font-mono: 0.875rem;
+
+  /* Layout */
+  --sidebar-width: 248px;
+  --topbar-height: 64px;
+  --content-max: 1200px;
+  --gutter: 24px;
+
+  /* Motion */
+  --motion-micro: 120ms;
+  --motion-standard: 200ms;
+  --motion-entrance: 300ms;
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (max-width: 639px) {
+  :root {
+    --gutter: 16px;
+  }
+}

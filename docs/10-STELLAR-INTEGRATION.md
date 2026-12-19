@@ -24,9 +24,9 @@ The backend never signs and never broadcasts user payments. No Soroban smart con
 | Item | Testnet | Mainnet | Status |
 |---|---|---|---|
 | Network name | `TESTNET` | `MAINNET` | Approved |
-| Horizon URL | `https://horizon-testnet.stellar.org` | `https://horizon.stellar.org` | Reference values; confirm against official Stellar docs at Phase 4 and record (OD-006) |
-| Network passphrase | `Test SDF Network ; September 2015` | `Public Global Stellar Network ; September 2015` | Reference values; confirm with `@stellar/stellar-sdk` `Networks` constants at Phase 4 |
-| Explorer base URL | `https://stellar.expert/explorer/testnet` | `https://stellar.expert/explorer/public` | Proposed; confirm in Phase 4 (OD-006) |
+| Horizon URL | `https://horizon-testnet.stellar.org` | `https://horizon.stellar.org` | Phase 4 verified Testnet value (2026-12-18) against [Stellar Networks docs](https://developers.stellar.org/docs/networks); frontend fails closed outside Testnet |
+| Network passphrase | `Test SDF Network ; September 2015` | `Public Global Stellar Network ; September 2015` | Phase 4 verified Testnet value matches `@stellar/stellar-sdk@17.5.0` `Networks.TESTNET` and the [Stellar Networks docs](https://developers.stellar.org/docs/networks); frontend fails closed outside Testnet |
+| Explorer base URL | `https://stellar.expert/explorer/testnet` | `https://stellar.expert/explorer/public` | Phase 4.1 (2026-12-18) uses `https://stellar.expert/explorer/testnet/account/<address>` for wallet account links; transaction hash path remains open (OD-006) |
 | Enabled in MVP | Yes | **No** until manual approval ([13-DEPLOYMENT-GUIDE.md](./13-DEPLOYMENT-GUIDE.md)) | Approved |
 
 Rules:
@@ -53,14 +53,16 @@ Rules:
 
 | ID | Rule |
 |---|---|
-| STL-001 | Wallet adapter interface abstracts Freighter. The method names below are **provisional adapter interface names** until verified at Phase 5 (OD-004): `isAvailable()`, `getPublicKey()`, `getNetwork()`, `signMessage(message)`, `signTransaction(xdr, opts)`, `watchWalletChanges(callback)`. Current official Freighter docs list `requestAccess`, `getAddress`, `getNetwork`, `signMessage` (SEP-53), `signTransaction`, and `WatchWalletChanges`. Confirm package versions and return shapes before coding; do not assume the adapter names equal the official method names. |
+| STL-001 | Wallet adapter interface abstracts Freighter. Phase 4 (2026-12-18) verified the read-only connection path uses the official Freighter/Varial SDK `@stellar/varial-sdk@7.0.0` and its message-based API methods `isConnected`, `isAllowed`, `getAddress`, `requestAccess`, `getNetwork` and `disconnect` ([Connecting](https://docs.varialwallet.com/extension-varial-sdk/connecting), [Reading Data](https://docs.varialwallet.com/extension-varial-sdk/reading-data)). The provisional adapter names `signMessage(message)`, `signTransaction(xdr, opts)` and `watchWalletChanges(callback)` and their return shapes remain to be verified at Phase 5 (OD-004). |
 | STL-002 | Freighter access is never automatic; public key read follows the user's click/approval in Freighter. |
 | STL-003 | Wallet network must match the app's configured network before preparing a payment. Mismatch shows a blocking warning. |
 | STL-004 | Signing request uses Freighter's transaction signing API with the correct network passphrase; the XDR shown by Freighter must be the same XDR registered with the backend. |
 | STL-005 | A user rejection returns a typed "rejected" result; it is not an error toast and no transaction is broadcast. |
 | STL-006 | Wallet adapter code must never call any secret-exporting function. |
-| STL-007 | Exact Freighter npm packages and API versions are open (OD-003) and official integration methods are open (OD-004). Verify from official Freighter documentation at Phase 5 before coding. |
-| STL-008 | `signMessage` is used only for authentication and re-authentication challenges. Freighter signs messages per **SEP-53**: the signature covers `SHA-256("Stellar Signed Message:\n" || UTF-8(message))`. The server verifies that hash with the challenge public key and requires a base64-decoded 64-byte Ed25519 signature. Exact Freighter response fields and encoding are confirmed at Phase 5 (OD-004); see [08-SECURITY-ARCHITECTURE.md](./08-SECURITY-ARCHITECTURE.md) §4.2. |
+| STL-007 | Phase 4 confirmed the official package and read-only connection methods in `@stellar/varial-sdk@7.0.0` (the renamed continuation of `@stellar/freighter-api`; `disconnect()` is only in the new package). Signing-related methods and return shapes remain to be verified in Phase 5 (OD-004). |
+| STL-008 | `signMessage` is used only for authentication and re-authentication challenges. Freighter signs messages per **SEP-53**: the signature covers `SHA-256("Stellar Signed Message:\n" || UTF-8(message))`. The server verifies that hash with the challenge public key and requires a base64-decoded 64-byte Ed25519 signature. Phase 5 (2026-12-18) verified `signMessage(message, { address, networkPassphrase })` and `WatchWalletChanges` in `@stellar/varial-sdk@7.0.0`; the wallet message request uses the `SUBMIT_BLOB` postMessage and the response returns `signedMessage`/`signedBlob` in base64 plus `signerAddress`. See [08-SECURITY-ARCHITECTURE.md](./08-SECURITY-ARCHITECTURE.md) §4.2 and §4.10. |
+
+> **Phase 5 verification boundary (2026-12-18):** Automated Playwright tests use a test double for the official Freighter/Varial postMessage protocol (including `SUBMIT_BLOB` signing and `WatchWalletChanges` polling) and mocked API/Horizon routes. The frontend adapter calls only official SDK functions (`isConnected`, `isAllowed`, `requestAccess`, `getAddress`, `getNetwork`, `signMessage`, `WatchWalletChanges`, `disconnect`). A real extension was not available in the automated environment, so real-extension signing is not claimed and remains required manual evidence. `signTransaction` remains deferred to Phase 7/9; no Mainnet network or passphrase is enabled.
 
 ## 5. Reading Account Data (Backend and Frontend)
 
@@ -102,6 +104,15 @@ Rules:
 - The UI stays `Pending verification` / "Submitting…" until resolved.
 - If the transaction is not found after the verification window, status is `Verification required`; UI explains that the payment may still confirm and offers "Check status" which triggers `/verify`. No new payment is created automatically.
 
+### 7.2 Phase 7 implementation record (2026-12-18)
+
+- **Transaction builder:** `apps/web/src/lib/payments/transaction.ts` builds a single-payment Testnet transaction with `TransactionBuilder`, `Operation.payment`, native XLM or configured USDC issuer, the server-returned sequence, base fee, network passphrase and `setTimeout` bounded by the returned `txMaxTime`. Non-Testnet passphrases are rejected. The server does not build, sign or broadcast.
+- **Wallet signing:** `apps/web/src/lib/wallet/freighter.ts` exposes `signTransaction` using the official `@stellar/varial-sdk` (`SUBMIT_TRANSACTION`), with Freighter network and signer-address checks in the Send Payment flow. No private key or recovery phrase is ever requested or stored.
+- **Broadcast:** the frontend submits `tx=signedXdr` to `POST https://horizon-testnet.stellar.org/transactions`, then registers `{ txHash, outcomeHint }` with the backend `/submitted` endpoint. Broadcast success or error is only a hint; UI success requires backend verification.
+- **Signed XDR validation:** the backend decodes the signed envelope with the pinned Stellar SDK without signing and checks exactly one payment operation, source, recipient, asset code and issuer, normalized amount, no memo, exact quoted fee, exact expected sequence, valid future timebounds within the authorization limit, and at least one valid Ed25519 signature for the session wallet. Duplicate hash is rejected; mismatch does not release the reservation during the signing window.
+- **Independent verification:** Horizon `GET /transactions/{hash}` and the latest ledger are checked. Success requires `ledger > 0 && ledger <= latestLedger`, envelope field checks (hash, source, destination, asset/issuer, amount, memo), and `successful === true`. Ledger failure releases the reservation; absent after `txMaxTime + 60 s` on a validated ledger becomes `EXPIRED` and releases; absence during the verification window yields `PENDING_VERIFICATION` or `VERIFICATION_REQUIRED`. A broadcast error hint never finalizes or releases by itself.
+- **SDK loading:** Horizon/XDR helper modules are loaded lazily with `createRequire` and the Testnet passphrase is the literal official value, keeping API startup fast. `@stellar/stellar-sdk@17.5.0` is declared in `apps/api` as well as root/web.
+
 ## 8. Backend Verification (Authoritative)
 
 | ID | Check | Requirement |
@@ -129,6 +140,15 @@ Horizon usage:
 | STL-027 | Sync failures show an error/stale state with retry; no cached data is presented as current without a timestamp. |
 | STL-028 | Pagination for history merges stored OrbitPay AI records and synced external records deterministically (sort by `occurredAt` desc, `txHash` tiebreaker). |
 
+### 9.1 Phase 8 implementation note (2026-12-19)
+
+- **STL-025 (bounded Horizon history):** implemented as live, bounded reads of the latest 200 account transactions from Stellar Testnet Horizon (`order=desc`, failed transactions included) with server-side envelope decoding (`envelope.ts`, classic and fee-bump transactions). No persistent cursor or background save is implemented; `POST /transactions/sync` and CSV export remain deferred.
+- **STL-026 (external vs OrbitPay AI labels):** achieved by merging Horizon rows with existing `TransactionRecord` and `PaymentIntent` rows scoped to user + wallet + TESTNET. External rows are `EXTERNAL` with `orbitPayVerified: false`. Stored verified OrbitPay AI rows (verification outcome `VERIFIED_SUCCESS` and matching fields) are `ORBITPAY_AI` with `orbitPayVerified: true` and `SUCCESSFUL`; mismatches or unverified outcomes are never promoted to successful or OrbitPay-verified.
+- **STL-027 (failures and stale data):** Horizon timeouts/errors return `503 NETWORK_UNAVAILABLE`; the page shows a retryable error state, never stale data as current, and displays `meta.horizonFetchedAt` on successful responses.
+- **STL-028 (deterministic merge/pagination):** list merges Horizon rows, stored records and non-confirmed intents deterministically (newest first, txHash/operationIndex tiebreakers), applies filters and 20-per-page pagination server-side, and reports summary counts plus `meta.windowLimit`/`windowFilled`. Horizon and stored records above the latest validated ledger or pending intents remain `PENDING`; unverified records remain `UNVERIFIED`.
+- **Assets:** XLM is always supported; USDC only when explicitly allowlisted and configured with a valid Testnet issuer. Unsupported or wrong-issuer assets are excluded and counted, not fabricated.
+- **Explorer links:** transaction detail links use the Stellar Expert Testnet transaction URL returned by the backend, opened in a new tab with `rel="noopener noreferrer"`.
+
 ## 10. Network Errors and User-Facing Behaviour
 
 | Condition | Detection | UX / Status |
@@ -148,20 +168,33 @@ Horizon usage:
 
 - Build from network-specific explorer base URL + transaction hash; backend provides `explorerUrl` in API responses. Frontend opens in a new tab with `rel="noopener noreferrer"`.
 - Exact explorer host/path format must be verified in Phase 4 (OD-006). If unverified, link is omitted rather than guessed.
+- Phase 4.1 (2026-12-18) confirms the Testnet **account** explorer link format used on the wallet page: `https://stellar.expert/explorer/testnet/account/<address>`. The address is URI-encoded, and the link opens in a new tab with `rel="noopener noreferrer"`. Transaction hash links remain unverified and are omitted until OD-006 closes.
 
 ## 12. Configuration Verification Checklist (Phase 4)
 
-- [ ] Official Stellar docs confirm Horizon URLs and network passphrases; record source URLs and date.
-- [ ] SDK `Networks` constants match configured values.
-- [ ] Testnet USDC issuer confirmed from official Circle/Stellar sources (record source URL, issuer, asset ID).
+- [x] Official Stellar docs confirm the Testnet Horizon URL (`https://horizon-testnet.stellar.org`) and network passphrase (`Test SDF Network ; September 2015`) — [Stellar Networks docs](https://developers.stellar.org/docs/networks), checked 2026-12-18. Mainnet values are reference-only and the frontend rejects them.
+- [x] SDK `Networks` constants match configured values — `@stellar/stellar-sdk@17.5.0` `Networks.TESTNET` verified 2026-12-18.
+- [ ] Testnet USDC issuer confirmed from official Circle/Stellar sources (record source URL, issuer, asset ID). **Open: OD-005.** `USDC_ASSET_ISSUER` and `VITE_STELLAR_USDC_ISSUER` are empty; no issuer is invented.
 - [ ] Mainnet USDC issuer confirmed (record source URL) — note this does not enable Mainnet.
-- [ ] Explorer URL format confirmed with a real Testnet hash.
+- [x] Testnet account explorer URL format confirmed on 2026-12-18 for the wallet page: `https://stellar.expert/explorer/testnet/account/<address>` (opened in a new tab with `rel="noopener noreferrer"`).
+- [ ] Transaction explorer URL format confirmed with a real Testnet hash (OD-006).
 - [ ] Fee retrieval endpoint and units confirmed (stroops vs XLM).
 - [ ] Horizon Transaction object fields confirmed: `ledger`, `successful`, `source_account`, `envelope_xdr` and the latest-ledger source (`history_latest_ledger` or latest ledger endpoint).
 - [ ] Transaction timebounds behavior confirmed (`TransactionBuilder.setTimeout` / `setTimebounds`, `tx_too_late`).
-- [ ] Freighter package versions and current API methods confirmed from official docs (`requestAccess`, `getAddress`, `getNetwork`, `signMessage` SEP-53, `signTransaction`, `WatchWalletChanges`).
+- [x] Freighter/Varial package version and connection/read API methods confirmed from official docs on 2026-12-18: `@stellar/varial-sdk@7.0.0` with `isConnected`, `isAllowed`, `requestAccess`, `getAddress`, `getNetwork` and `disconnect` ([Installation](https://docs.varialwallet.com/extension-varial-sdk/installation), [Connecting](https://docs.varialwallet.com/extension-varial-sdk/connecting), [Reading Data](https://docs.varialwallet.com/extension-varial-sdk/reading-data)).
+- [ ] Signing-related API methods and return shapes confirmed at Phase 5 (`signMessage` SEP-53, `signTransaction`, `WatchWalletChanges`).
 
 Unchecked items remain open decisions (OD-003 – OD-006) and block the dependent implementation.
+
+### 12.1 Phase 4 Verification Record (2026-12-18)
+
+- **Network:** Testnet Horizon and passphrase match official Stellar documentation and `@stellar/stellar-sdk@17.5.0` `Networks.TESTNET`. Runtime configuration rejects Mainnet, a wrong passphrase or a non-Testnet Horizon URL. Freighter's network is verified by both `network === "TESTNET"` and the official passphrase before any balance request.
+- **Wallet SDK:** `@stellar/varial-sdk@7.0.0` is the official Freighter/Varial SDK. Existing `@stellar/freighter-api` remains at 6.0.1 without `disconnect()`. OrbitPay uses only read-only/connection methods; no private key, recovery phrase, wallet password or signing method is accessed in Phase 4.
+- **Security override:** root `package.json` overrides `@stellar/varial-sdk`'s `semver` dependency to `7.8.6` for `GHSA-rfgr-cjwv-66j6`. `npm audit --audit-level=low` reports 0 vulnerabilities.
+- **Live balance evidence:** a Friendbot-funded Testnet public address returned `10000.0000000` XLM from `Horizon.Server` on 2026-12-18, with USDC status `not_approved`. No secret key was generated, requested, stored or logged.
+- **Test boundary:** a real browser Freighter/Varial extension was not available in the automated environment. Vitest mocks the SDK boundary; Playwright exercises the official `window.postMessage` protocol with a test double and mocks Horizon for deterministic browser states. A real extension connection remains manual evidence for a later verification step.
+- **USDC blocker:** OD-005 is still open. `VITE_STELLAR_USDC_ISSUER` is empty; the UI shows a blocked USDC state and never invents an issuer or balance.
+- **Phase 4.1 wallet UI (2026-12-18):** the Wallet page now shows a premium `My Wallet` layout with a navy XLM balance hero, refresh, live indicator, connected-account card, copy action, Stellar Expert Testnet account link, Freighter / Varial identification, XLM and USDC asset cards, and network/non-custodial security cards. Existing wallet flows, Testnet verification, USDC gating and routes are unchanged. No dependency or backend change. Checks after redesign: 62 Vitest tests, 22 Playwright tests, lint, typecheck, format:check and production build pass.
 
 ## 13. Stellar Requirements Register
 

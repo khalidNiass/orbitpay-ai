@@ -26,7 +26,7 @@ Exact package versions are **not fixed in this document**. Pin versions in `pack
 | TR-007 | React Hook Form | Form state and validation | Paired with Zod resolver |
 | TR-008 | Zod | Client-side schema validation | Shares schema shapes with backend where practical; client validation never replaces server validation |
 | TR-009 | `@stellar/stellar-sdk` | Transaction construction, address parsing, network config | Official Stellar SDK only |
-| TR-010 | Freighter wallet adapter | Wallet detection, public key, network, message signing, transaction signing | Freighter-first adapter interface; no secret key handling. Method names in this documentation are provisional adapter names. Current official Freighter docs list `requestAccess`, `getAddress`, `getNetwork`, `signMessage` (SEP-53), `signTransaction`, and `WatchWalletChanges`; confirm package versions and return shapes in Phase 5 (OD-004). |
+| TR-010 | Freighter wallet adapter | Wallet detection, public key, network, message signing, transaction signing | Freighter-first adapter interface; no secret key handling. Phase 4 (2026-12-18) uses the official Freighter/Varial SDK `@stellar/varial-sdk@7.0.0` with its message-based API methods `isConnected`, `isAllowed`, `requestAccess`, `getAddress`, `getNetwork` and `disconnect`. Phase 5 (2026-12-18) adds official `signMessage` (SEP-53) and `WatchWalletChanges`; Phase 7 (2026-12-18) adds official `signTransaction` (`SUBMIT_TRANSACTION`) for the Send Payment flow. |
 | TR-011 | Lightweight QR-code library | Local QR generation | No network calls; client-side only (OD-003 for exact package) |
 | TR-012 | Recharts | Charts (e.g., spend per day on Dashboard/Security) | Light usage only; must respect theme colours |
 
@@ -57,6 +57,7 @@ Exact package versions are **not fixed in this document**. Pin versions in `pack
 - No transaction signing anywhere in the backend (NR-002, NR-004). The backend may **decode** and **verify** signed XDR but never produce a signature.
 - Typed error model with stable error codes (see [07-API-SPECIFICATION.md](./07-API-SPECIFICATION.md) §2).
 - All secrets through environment variables provided by the hosting platform; validation at startup (fail fast if missing).
+- Phase 3.1 uses phase-specific fail-closed startup validation. Express `trust proxy` defaults to `false`; the intended Render single-proxy hop must be configured explicitly (never `true`) before client-IP or rate-limit behavior depends on it.
 
 ## 4. AI Stack
 
@@ -79,6 +80,8 @@ AI details are specified in [09-AI-ASSISTANT-SPECIFICATION.md](./09-AI-ASSISTANT
 | TR-029 | Playwright | Browser end-to-end tests, accessibility checks |
 | TR-030 | Supertest (or the default Express test client within Vitest) | HTTP-level API tests | <!-- dependency to confirm at Phase 1 --> |
 | TR-031 | Test doubles | Only at external boundaries (AI provider, wallet adapter, Stellar network) in automated tests; real Testnet is used for the required end-to-end payment evidence |
+
+Phase 3.1 implements its API foundation tests with Node.js built-in `node:test` and Supertest@7.3.2; Vitest remains the frontend runner and the planned backend unit/coverage runner for later increments.
 
 ## 6. Hosting and DevOps
 
@@ -108,6 +111,7 @@ This registry is the single list of configuration names. `.env.example` files li
 | `VITE_STELLAR_NETWORK` | Frontend | Active network label (`testnet` only in MVP production) | No | Yes | `testnet` | `testnet`; `mainnet` only after Mainnet gate | Network UI badge and warning |
 | `VITE_STELLAR_HORIZON_URL` | Frontend | Horizon URL for broadcast | No | No | From SDK/config | Testnet Horizon URL only | CSP `connect-src`; broadcast target |
 | `VITE_STELLAR_NETWORK_PASSPHRASE` | Frontend | Network identifier for signing | No | Yes | Testnet passphrase (confirm OD-006) | Must match backend `STELLAR_NETWORK_PASSPHRASE` | Signing network binding |
+| `VITE_STELLAR_USDC_ISSUER` | Frontend | Approved Testnet USDC issuer (Phase 4) | No (public) | No | Empty (pending OD-005) | Empty until a verified issuer is approved; must match the backend allowlist | Asset allowlist and honest USDC balances |
 | `VITE_APP_ENV` | Frontend | UI environment label | No | Yes | `development` | `production-testnet` or `production-mainnet` | Prevents Mainnet banner mistakes |
 | `NODE_ENV` | Backend (Render) | Runtime mode | No | Yes | `development` | `production` | Mainnet startup guard, stack-trace hiding |
 | `PORT` | Backend | Listen port | No | No | `4000` | Platform-provided | — |
@@ -157,6 +161,10 @@ Rules:
 - Startup validation fails fast when a required variable is missing or invalid. `MAINNET_APPROVAL_FLAG` is never set in CI, tests or the Testnet environment.
 - Never place real secrets or realistic credentials in this repository. Values in this table are names, defaults and rules only.
 
+**Phase 7 payments configuration (2026-12-18):** `PAYMENTS_ENABLED` defaults to `false` and is enabled only by the exact string `true`; missing/invalid/other values fail closed. `STELLAR_ASSET_ALLOWLIST` is a comma-separated allowlist defaulting to `XLM` (XLM is always included; unknown entries fail startup validation). USDC is not allowed unless `STELLAR_ASSET_ALLOWLIST` includes `USDC` and `USDC_ASSET_ISSUER` is a valid Testnet public key; no USDC issuer is defaulted or invented. `STELLAR_VERIFICATION_WINDOW_SECONDS` accepts 1–600 (default 60).
+
+**Phase 9 Stage 1 AI configuration (2026-12-19):** `AI_PRIMARY_PROVIDER`, `AI_PRIMARY_API_KEY`, `AI_FALLBACK_PROVIDER` and `AI_FALLBACK_API_KEY` are optional at API startup. When all provider variables are absent, the API remains operational and AI requests return `503 AI_UNAVAILABLE`. Approved fixed provider/model pairs are primary `AI_PRIMARY_PROVIDER=gemini` → Gemini Developer API `gemini-3.5-flash-lite` and fallback `AI_FALLBACK_PROVIDER=groq` → Groq `openai/gpt-oss-20b` (free tiers only; no paid automatic fallback). A partial provider pair, unapproved provider name or malformed value fails startup validation without revealing keys. `AI_TIMEOUT_MS` accepts 1,000–60,000 (default 20,000); `AI_DAILY_MESSAGE_CAP` accepts 1–10,000 (default 100). AI rate limiting and daily caps use the existing Redis store and fail closed (`503 RATE_LIMIT_UNAVAILABLE`) when Redis is unavailable. Provider keys are server-only, never sent to the frontend and never logged or returned.
+
 ### 7.3 Security-critical configuration — fail-safe rule (UA-001 condition)
 
 Security-critical configuration must fail safely:
@@ -166,7 +174,11 @@ Security-critical configuration must fail safely:
 - **Secrets:** missing or weak `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `DATABASE_URL`, `REDIS_TOKEN` or provider keys stop startup; secrets are never logged or returned by health endpoints.
 - **Network mismatch:** `STELLAR_NETWORK` and `VITE_STELLAR_NETWORK` must describe the same network; a mismatch blocks payment preparation.
 
-Tests for these rules are in [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) `TEST-DEP-02` and `TEST-SEC-13`; implementation is in Phase 1 (templates), Phase 3 (config loader) and Phase 5–8 (use).
+**Phase 3.1 startup scope (authorized increment, 2026-12-18):** Phase 3.1 startup validates only current foundation configuration: required `NODE_ENV`, exact `APP_ORIGIN` (HTTPS required in production) and `STELLAR_NETWORK`; optional `PORT` (default `4000`) and `LOG_LEVEL` (`info`, `warn`, `error`; default `info`). `STELLAR_NETWORK=mainnet` still fails closed unless `MAINNET_APPROVAL_FLAG` matches the approved operator value. Variables for later integrations (`DATABASE_URL`, Redis, JWT, AI providers, Stellar credentials, payments and other post-3.1 controls) remain in the registry and templates but are not required by Phase 3.1 startup; each later increment must validate its own required values before use. The Phase 1 full-contract validator and its 21 tests remain unchanged.
+
+**Phase 3.2 startup scope (authorized 2026-12-18):** startup also requires `DATABASE_URL`. It must be a `postgres:` or `postgresql:` URL with a username, password, database name and `sslmode=require`. One Supabase Session Pooler URL is used for both Prisma runtime and migrations; `DIRECT_URL` is not used. `REDIS_URL` and `REDIS_TOKEN` are validated as a pair when supplied and are optional at startup for availability: when absent or unreachable, `/api/v1/ready` returns 503 and rate-limit middleware fails closed. Production requires `rediss:` (TLS). Error output lists variable names and reasons only, never values.
+
+Tests for these rules are in [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) `TEST-DEP-02` and `TEST-SEC-13`; implementation is in Phase 1 (templates and full-contract validator), Phase 3.1 (phase-specific startup loader and fail-safe tests) and Phase 5–8 (use).
 
 ## 8. Package and Version Policy
 
@@ -185,10 +197,55 @@ Implemented and approved for Phase 1:
 - `tsc --noEmit` in each workspace, checked in CI.
 - Startup configuration validation tests use Node built-in `node:test` (no test dependency is needed).
 
+Implemented for Phase 2 (authorized 2026-12-17; accepted before Phase 3.1):
+- Root lint now includes `eslint-plugin-react-hooks@7.1.1` for React hook rules. Existing root tooling versions are unchanged.
+- Frontend runtime dependencies, pinned exactly: `react@19.3.1`, `react-dom@19.3.1`, `react-router-dom@7.18.8`, `zustand@5.1.0`, `@tanstack/react-query@5.108.7`, `zod@4.6.7`, `react-hook-form@7.93.0`, `@hookform/resolvers@7.0.22`. No other runtime dependency is installed.
+- Frontend development dependencies, pinned exactly: `vite@8.4.4`, `@vitejs/plugin-react@6.3.1`, `@types/react@19.3.4`, `@types/react-dom@19.3.0`, `vitest@5.1.2`, `jsdom@31.3.0`, `@testing-library/react@16.3.3`, `@testing-library/dom@10.4.2`, `@testing-library/jest-dom@8.0.0`, `@testing-library/user-event@14.6.15`, `@playwright/test@1.66.0`, `@axe-core/playwright@4.14.1`.
+- Vite builds the frontend to static assets (`apps/web/dist`). `vite.config.ts`, `vitest.config.ts` and `playwright.config.ts` exist. Vitest uses jsdom and Testing Library. Playwright uses Chromium against the Vite preview server at `http://127.0.0.1:4173`; CI installs Chromium before browser tests.
+- Phase 2 added no QR, wallet, Stellar SDK, chart, CSS framework or API client dependency; the Phase 4 Stellar packages are recorded below. No dependency was added to `apps/api` or `packages/shared`.
+- `npm audit --audit-level=low` reports 0 vulnerabilities after the Phase 2 install (2026-12-17). The CI workflow runs this audit gate and runs the frontend production build once inside `npm run test:e2e`.
+- The Phase 2 correction round fixed the `base.css` font cascade (`body` keeps the approved font stack and 1.5 line-height), gave the mobile account menu an accessible name, moved remaining UI strings into `apps/web/src/locales/en.ts`, and added 320 px drawer/modal axe checks. Moderate and minor axe results are reported as advisory annotations; serious and critical results remain blockers.
+
 Deferred to later approved phases (no dependency is installed without separate approval):
-- React-specific ESLint rules once React code and an approved lint plugin are added.
-- Vitest config with coverage (v8) and threshold gate for critical backend modules (≥ 80%, see [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md)) once test dependencies are approved.
-- Playwright config with Chromium project and base URL from app env once browser E2E dependencies are approved.
+Implemented for Phase 3.1 (authorized 2026-12-18; accepted by the project owner before Phase 3.2):
+- Backend runtime dependencies, pinned exactly: `express@5.3.0`, `zod@4.6.7`, `helmet@9.0.0`, `cors@2.8.6`, `pino@10.4.0`, `pino-http@11.0.0`.
+- Backend development dependencies, pinned exactly: `@types/express@5.0.6`, `@types/cors@2.8.19`, `supertest@7.3.2`, `@types/supertest@7.2.1`.
+- TypeScript build uses `apps/api/tsconfig.build.json` and emits to `apps/api/dist`; development runs Node 24 native type stripping over `.ts` source (`node --watch src/index.ts`), and build rewrites relative `.ts` imports to `.js`.
+- Phase 3.1 API tests use Node.js built-in `node:test` with Supertest and do not connect to external services. The Phase 1 `node:test` config validator tests remain unchanged.
+- Structured JSON logging uses Pino/pino-http with request IDs and recursive key-based redaction for sensitive fields in plain objects, arrays and Pino child logger bindings. A supported Pino `streamWrite` hook applies the same key-based redaction to final serialized JSON, including child bindings. Production HTTP error logs omit stacks, internal paths, call details and raw error messages; development/test keep error diagnostics. Redaction is key-name based and not universal secret detection; free-text messages and non-plain object internals are not guaranteed to be scanned. No pino-pretty, transport or extra logging dependency is installed.
+- `npm audit --audit-level=low` reports 0 vulnerabilities after the Phase 3.1 install. No dependency was added to root, `apps/web` or `packages/shared`, and existing approved versions were not upgraded.
+
+Implemented for Phase 3.2 (authorized 2026-12-18):
+- Backend runtime dependencies, pinned exactly: `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`, `pg@8.23.1`, `ioredis@6.2.0`.
+- Backend development dependencies, pinned exactly: `prisma@7.10.1`, `@types/pg@8.23.1`.
+- Review-recorded transitive security override: root `package.json` overrides `@prisma/config`'s `effect` dependency from `3.20.0` to `3.22.1` to address `GHSA-7589-6fvf-x4pw` (ReDoS). `npm audit --audit-level=low` reports 0 vulnerabilities. Prisma CLI commands were checked after the override.
+- Prisma 7 schema at `apps/api/prisma/schema.prisma` with exactly eight Phase 3 baseline models (`User`, `Wallet`, `Session`, `AuthChallenge`, `UserPreference`, `AuditLog`, `SecurityEvent`, `SpendingLimit`) and one initial migration at `apps/api/prisma/migrations/20261218000000_init/migration.sql`. Prisma config is `apps/api/prisma7.config.ts`; generated client output is `apps/api/src/generated/prisma` (git-ignored and regenerated by `prisma generate`).
+- Monetary amounts use PostgreSQL `NUMERIC(20,7)` via Prisma `Decimal`; API values use fixed-scale decimal strings. No floating-point money storage is used.
+- OpenAPI 3.0.3 document at `apps/api/openapi.json`, served at `GET /api/docs` only outside production. No OpenAPI UI package is installed. `npm run check:openapi` validates the document and CI runs it.
+- Redis wrapper uses `ioredis` with TLS-capable `REDIS_URL` plus optional token as password when the URL has no password. The client connects during API startup, queues commands while connecting/reconnecting, uses bounded reconnect retries (3 attempts), bounded connect/ping/close timeouts and closes cleanly on shutdown. Reusable rate-limit base uses a namespaced key prefix and fails closed (503 `RATE_LIMIT_UNAVAILABLE`) when Redis is absent, fails or exhausts its reconnect attempts. No endpoint uses rate limiting yet; endpoint classes are added with their routes.
+- Request validation helpers use Zod with safe issue details (no raw input values), and the typed error model covers all standard error codes plus `RATE_LIMIT_UNAVAILABLE`.
+- No root, web or shared dependency was added or upgraded.
+
+Implemented for Phase 4 (authorized 2026-12-18):
+- Frontend runtime dependencies, pinned exactly: `@stellar/varial-sdk@7.0.0` and `@stellar/stellar-sdk@17.5.0`. Official Freighter documentation now calls the wallet "Varial" and designates `@stellar/varial-sdk` as the same SDK under its new name, continuing from version 7.0.0. It is required for the official `disconnect()` method, which `@stellar/freighter-api` does not expose. No other package was added.
+- Review-recorded transitive security override: root `package.json` overrides `@stellar/varial-sdk`'s `semver` dependency from `7.8.4` to `7.8.6` to address `GHSA-rfgr-cjwv-66j6` (ReDoS). `npm audit --audit-level=low` reports 0 vulnerabilities.
+- Network configuration is restricted to Stellar Testnet (`Networks.TESTNET` from `@stellar/stellar-sdk@17.5.0`); the official Testnet Horizon URL is `https://horizon-testnet.stellar.org`. Mainnet environment values fail closed.
+- Freighter connection uses the official message-based API (`isConnected`, `isAllowed`, `requestAccess`, `getAddress`, `getNetwork`, `disconnect`). Wallet access is requested only after a user click. No private key, recovery phrase, wallet password or signing function is used.
+- Balances are read live with `Horizon.Server`; no balance is shown on errors. USDC retrieval is gated by `VITE_STELLAR_USDC_ISSUER` and remains blocked while OD-005 is open.
+- Phase 4 verification (2026-12-18): official Stellar docs and `Networks.TESTNET` confirm the Testnet URL and passphrase; official Freighter/Varial docs confirm the package and read methods. A live Horizon read for a Friendbot-funded Testnet public address returned `10000.0000000 XLM`, with USDC status `not_approved`. A real browser extension was not available in the automated environment; Playwright exercises the official message protocol with a test double and mocks Horizon. Frontend checks pass: 61 Vitest tests, 20 Playwright tests, and 0 audit vulnerabilities.
+- Phase 4.1 wallet page UI redesign (2026-12-18): premium `My Wallet` layout using existing React components, CSS tokens and two new shared icons (`refresh`, `logout`). Added a Stellar Expert Testnet account link (`https://stellar.expert/explorer/testnet/account/<address>`) with `target="_blank"` and `rel="noopener noreferrer"`. No dependency or backend change. Checks after redesign: 62 Vitest tests, 22 Playwright tests, lint, typecheck, format:check and production build pass.
+
+Implemented for Phase 5 (authorized 2026-12-18):
+- No new dependency was added. Backend SEP-53 verification, StrKey/base64 decoding, HS256 JWT signing/verification and token hashing use Node built-in `node:crypto`. Frontend continues to use the installed `@stellar/varial-sdk@7.0.0` `signMessage` and `WatchWalletChanges` APIs plus a small `fetch` API client (`VITE_API_BASE_URL`).
+- Backend configuration now requires `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` (32+ bytes after trimming, not repetitive, different from each other). Prisma generator `importFileExtension = "ts"` fixes the local Node type-stripping import mismatch; no schema or migration change.
+- Auth module (`apps/api/src/modules/auth`) implements challenge creation, atomic single-use consumption, SEP-53 verification, user/wallet upsert, seven-day sessions, refresh rotation, logout revocation, session listing, security events, rate limits and exact-origin credentialed CORS. OpenAPI documents the five auth endpoints and `WRONG_NETWORK`.
+- Frontend adds connection versus authentication states, session restore, progress/rejection/expiry/rate-limit handling, disconnect revocation with retry, and `WatchWalletChanges` account/network change invalidation while preserving the Phase 4.1 wallet layout.
+- Phase 5 verification (2026-12-18): `npm run test:api` 61 passed and 1 live test skipped by default; the gated live Supabase smoke test passed and cleaned its rows; frontend Vitest 81/81; Playwright 27/27; config tests 21/21; OpenAPI check 60/0; foundation check 45/0; lint, typecheck, format:check and production build pass. Real Freighter extension signing was not available in the automated environment and is not claimed.
+
+Deferred to later approved phases (no dependency is installed without separate approval):
+- Vitest coverage provider (v8) and threshold gate for critical backend modules (≥ 80%, see [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md)).
+- QR library, AI provider SDKs and Recharts remain deferred to later approved increments. JWT signing uses Node crypto rather than a JWT library.
+- Phase 5 protected-route redirects, dashboard real data, contacts, fiat estimates, `purpose = ACCOUNT_DELETE`, `DELETE /auth/sessions`, transaction signing/broadcast (`signTransaction`), AI providers, payment endpoints and later phases require separate authorization.
 
 ## 10. Explicitly Forbidden / Not Chosen
 

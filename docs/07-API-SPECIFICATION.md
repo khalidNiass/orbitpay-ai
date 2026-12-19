@@ -14,7 +14,7 @@
 - Auth: `Authorization: Bearer <accessToken>` (short-lived, 15 min) + refresh token in `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth`.
 - **Same-site requirement:** because the refresh cookie is `SameSite=Strict`, the web app and the API must be served from the same registrable domain (for example, `app.<domain>` and `api.<domain>`; OD-007). Default Vercel (`*.vercel.app`) and Render (`*.onrender.com`) hostnames are different sites and will not send this cookie. See [08-SECURITY-ARCHITECTURE.md](./08-SECURITY-ARCHITECTURE.md) §4.5 and [13-DEPLOYMENT-GUIDE.md](./13-DEPLOYMENT-GUIDE.md) §3.
 - Every authenticated request is bound to the session's `userId`, `walletAddress` and `network`. The server never accepts a `userId` from the client.
-- Request ID header: `X-Request-Id` (generated if absent), echoed in responses and errors.
+- Request ID header: `X-Request-Id` (generated if absent or invalid; safe characters and at most 128 characters), echoed in responses and errors. Phase 3.1 uses `req_` + UUID when generating an ID.
 - All list endpoints: `page` (default 1), `limit` (default 20, max 100) with `{ data, meta: { page, limit, total, totalPages } }`.
 - All timestamps ISO 8601 UTC.
 - All money values are strings with fixed decimals (e.g., `"25.0000000"` for Stellar assets; display formatting is a frontend concern).
@@ -73,23 +73,34 @@ Standard codes:
 | 404 | `NOT_FOUND` | Resource absent or not owned |
 | 409 | `CONFLICT` | State conflict (e.g., invalid transition) |
 | 409 | `IDEMPOTENCY_CONFLICT` | Same key, different payload |
+| 413 | `PAYLOAD_TOO_LARGE` | Request body exceeds the configured JSON limit (100 KB in Phase 3.1) |
 | 422 | `UNPROCESSABLE` | Semantically invalid (e.g., invalid address) |
 | 429 | `RATE_LIMITED` | Include `Retry-After` |
 | 429 | `AI_RATE_LIMITED` | AI rate limit or daily AI message cap reached; include `Retry-After` |
 | 503 | `NETWORK_UNAVAILABLE` | Upstream Stellar unavailable |
 | 503 | `AI_UNAVAILABLE` | Primary and fallback AI providers unavailable, or output could not be validated safely |
 | 503 | `PAYMENTS_DISABLED` | Kill switch active |
+| 503 | `DATABASE_UNAVAILABLE` | Database is unavailable; returns a safe generic message |
+| 503 | `RATE_LIMIT_UNAVAILABLE` | Rate-limit dependency (Redis) is not configured or unavailable; rate-limited operations fail closed |
 
 Payment-specific codes: `INVALID_RECIPIENT`, `UNSUPPORTED_ASSET`, `AMOUNT_INVALID`, `INSUFFICIENT_BALANCE`, `LIMIT_EXCEEDED`, `WRONG_NETWORK`, `INTENT_EXPIRED`, `INTENT_NOT_SIGNED`, `XDR_MISMATCH`, `DUPLICATE_PAYMENT`, `VERIFICATION_PENDING`, `VERIFICATION_FAILED`, `WALLET_MISMATCH`.
+
+Phase 3.1 implements the envelope with `NOT_FOUND` (404), `VALIDATION_ERROR` (400, including malformed JSON), `PAYLOAD_TOO_LARGE` (413) and `INTERNAL_ERROR` (500). Phase 3.2 adds a typed error model with HTTP statuses for all standard codes, reusable Zod validation helpers that return safe `details.issues` without raw input values, and `RATE_LIMIT_UNAVAILABLE` for fail-closed rate limiting. Error responses never include stack traces or raw internal error messages; production errors use a generic `INTERNAL_ERROR` message.
 
 ## 3. Health (API-020)
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/health` | None | Liveness: `{ status: "ok", version, timestamp }` |
-| GET | `/ready` | None | Readiness: checks DB, Redis, config load. Returns 503 if degraded. Does not expose secrets. |
+| GET | `/api/v1/health` | None | Liveness: HTTP 200 `{ status: "ok", version, timestamp }`. |
+| GET | `/api/v1/ready` | None | Readiness. Phase 3.2 checks the real database (`SELECT 1`) and Redis (`PING`). Returns HTTP 200 `{ status: "ready", version, timestamp, checks: { configuration: "ok", database: "ok", redis: "ok" }, notes: [] }` only when both are available. Otherwise returns HTTP 503 with `status: "not_ready"`, `database: "ok" | "unavailable"`, `redis: "ok" | "unavailable" | "not_configured"` and a safe note. Does not expose secrets or connection details. |
+
+**Phase 3.2 readiness rules:** PostgreSQL and Redis are checked with bounded timeouts and fail closed. Redis is optional at startup for availability; when Redis environment variables are absent, readiness reports `redis: "not_configured"` and HTTP 503. When Redis is configured, the client starts connecting during API startup, queues rate-limit commands while the connection is in progress, and uses bounded reconnect retries (3 attempts). If Redis is genuinely unavailable or retries are exhausted, readiness reports `redis: "unavailable"` and rate-limited routes return 503 `RATE_LIMIT_UNAVAILABLE`. Health (`/api/v1/health`) remains liveness-only. Rate limiting is implemented as reusable base middleware and is not mounted on health, readiness or docs routes.
+
+**OpenAPI docs:** `GET /api/docs` returns `apps/api/openapi.json` in development and test only. In production the route is not mounted and returns the standard 404 envelope. The spec currently covers `/api/v1/health`, `/api/v1/ready` and `/api/docs`; later phases add their endpoints.
 
 ## 4. Auth and Session (API-002 – API-004)
+
+> **Phase 5 implementation note (2026-12-18):** The implemented endpoints are mounted under `/api/v1/auth` and cover the `LOGIN` flow only: `POST /challenge`, `POST /verify`, `POST /refresh`, `POST /logout` and `GET /sessions`. Challenges are stored in PostgreSQL (`AuthChallenge`) and consumed atomically with an `updateMany` condition (`consumedAt` null and not expired) before signature checks; expiry is five minutes. `POST /verify` returns `{ accessToken, expiresAt, sessionExpiresAt, user }` and sets the `orbit_refresh` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800`). Refresh rotates the opaque token atomically; logout is idempotent and revokes the session row (`revokedAt`, `revokedReason = USER_DISCONNECT`). Refresh and logout require the exact `APP_ORIGIN` header. Rate limits: challenge 10/min/IP and 20/hour/wallet; verify 10/min/IP and 5/15min/wallet; refresh and logout 30/min/IP; missing or failed rate-limit store returns `503 RATE_LIMIT_UNAVAILABLE`. `purpose = ACCOUNT_DELETE`, `DELETE /api/v1/auth/sessions`, `reauthToken` and the TLS/Redis deny-list details from the original baseline remain planned for a later approved increment. The OpenAPI document `apps/api/openapi.json` records these paths and schemas.
 
 ### 4.1 `POST /auth/challenge` (API-002)
 Request: `{ "publicKey": "G...", "network": "testnet", "purpose": "LOGIN" }`
@@ -154,6 +165,15 @@ Lists active sessions: id (opaque suffix), createdAt, lastUsedAt, expiresAt, cur
 | GET | `/users/me/preferences` | Preferences object |
 | PATCH | `/users/me/preferences` | Partial update: `theme`, `language`, `fiatCurrency`, `saveConversations`, `analyticsOptIn`, `notifications` |
 | DELETE | `/users/me` | Delete account/data. Requires typed `confirmation: "DELETE"` and a valid `reauthToken` in the body: `{ "confirmation": "DELETE", "reauthToken": "..." }`. Requires a fresh re-authentication first: (1) `POST /auth/challenge` with `purpose: "ACCOUNT_DELETE"`; (2) sign the exact message in Freighter (SEP-53); (3) `POST /auth/verify` with `purpose: "ACCOUNT_DELETE"` and the same `signedMessage`; (4) server returns `reauthToken`. The token must belong to the current session, wallet address and network, must not be expired, and must not have been used. The server consumes it atomically on success and rejects reuse with `401 UNAUTHENTICATED` or `409 CONFLICT`. On success: revokes all sessions, sets `User.status = DELETED` and `deletedAt`, anonymizes data as per [06-DATABASE-DESIGN.md](./06-DATABASE-DESIGN.md) §7, and returns `202 { deleted: true, retained: [...] }`. |
+
+### 5.1 Phase 9 Stage 2 preferences implementation (2026-12-19)
+
+Implemented endpoints (mounted under `/api/v1/users`, bearer authentication required, user taken only from the authenticated session):
+
+- `GET /api/v1/users/me/preferences` — returns `{ theme, language, fiatCurrency, saveConversations, analyticsOptIn, notifications }`. If no database row exists, returns the defaults `{ theme: "SYSTEM", language: "en", fiatCurrency: null, saveConversations: true, analyticsOptIn: false, notifications: null }` without inserting a row.
+- `PATCH /api/v1/users/me/preferences` — strict partial object with at least one field. Allowed fields: `theme` (`LIGHT`, `DARK`, `SYSTEM`), `language` (exactly `en`), `fiatCurrency` (`null` or exactly three uppercase letters), `saveConversations` (boolean), `analyticsOptIn` (boolean), `notifications` (`null` or an object with exactly the boolean fields `paymentResults`, `limitWarnings`, `securityAlerts`, `productNews`). Unknown fields, invalid types or values and empty bodies return `400 VALIDATION_ERROR` in the standard error envelope. Unspecified fields keep their existing values. Nullable fields can be set to `null`. Changing `saveConversations` to `false` does not delete or hide existing conversations. Returns the updated preferences object.
+
+Both endpoints return `401 UNAUTHENTICATED` without a valid session. Database failures return `503 DATABASE_UNAVAILABLE` with a safe generic message. Raw database errors and preference values are not logged or returned. No conversation endpoints or AI message persistence changes are included in this increment.
 
 ## 6. Wallet (API-006)
 
@@ -240,9 +260,9 @@ Limit violation on payment endpoints returns `403 LIMIT_EXCEEDED` with details.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/ai/conversations` | List conversations (not available when saving disabled) |
-| GET | `/ai/conversations/{id}` | Conversation + messages + structured cards |
-| DELETE | `/ai/conversations/{id}` | Delete conversation; never delete payment/transaction records; `204` |
+| GET | `/ai/conversations` | List owned conversation metadata (available even when saving is disabled) |
+| GET | `/ai/conversations/{id}` | Owned conversation metadata + paginated USER/ASSISTANT messages with validated structured results |
+| DELETE | `/ai/conversations/{id}` | Delete owned conversation; never delete payment/transaction records; `204` |
 | DELETE | `/ai/conversations` | Clear all conversations for user; `200 { deleted: n }` |
 | POST | `/ai/messages` | Send message (API-010). Body `{ message, conversationId?, ephemeralHistory? }` |
 | GET | `/ai/suggested-prompts` | Localized suggested prompts |
@@ -426,6 +446,59 @@ Balance numbers in real responses come only from the backend balance tool; the v
 
 Errors: `400 VALIDATION_ERROR` for invalid request input; `429 AI_RATE_LIMITED` for rate limit or daily cap; `503 AI_UNAVAILABLE` when both providers fail or the output cannot be validated safely after one repair attempt. The client never receives raw model output or an undocumented shape.
 
+### 9.4 Phase 9 Stage 1 implemented increment (2026-12-19)
+
+Stage 1 implements the stateless AI core and provider adapters only; it adds no database migration, conversation persistence, contacts lookup, draft token, preferences endpoint, streaming or frontend UI.
+
+Implemented endpoint: authenticated `POST /api/v1/ai/messages` (mounted under `/api/v1/ai`). Request body is strict: `{ message: string (1–2,000), conversationId?: null, ephemeralHistory?: [{ role: "USER" | "ASSISTANT", content: string (1–2,000) }] (max 20), clientContext?: { locale?: "en" } }`. A non-null `conversationId`, unknown fields and other locales return `400 VALIDATION_ERROR`. Responses use the canonical strict transport schema in §9.2 with `conversationId: null` and `message.id: null` because Stage 1 is stateless. Response `createdAt` is server UTC time.
+
+Server flow: validate request → screen `message` and ephemeral history for likely secrets before any provider call, logging or storage → check Redis-backed rate limit (20/min/user) and daily UTC cap (`AI_DAILY_MESSAGE_CAP`, default 100; resets at 00:00 UTC) → collect read-only server tool context → call provider registry (primary, then optional fallback) with strict structured output → validate against the strict internal model schema, semantic rules and response guard → at most one repair attempt per provider with safe issue identifiers only → domain-validate any complete payment draft with the shared read-only payment rules → map to the §9.2 transport contract → validate the transport response strictly → return metadata-only logs.
+
+Implemented tools (session-scoped and read-only): `get_wallet_info`, `get_balances`, `get_network_status` and `prepare_payment_draft`. No tool exists to sign, authorize, submit, broadcast, verify, create/reserve a `PaymentIntent`, change limits, or modify contacts/preferences. Provider-native tool calling is not used; the server executes deterministic tools and passes sanitized `<tool_data>` as data. `prepare_payment_draft` reuses shared payment field validation (`validatePaymentFields`), the asset allowlist, balance checks and default/current limit preview without writing `PaymentIntent`, `SpendingLimit`, `SpendingUsage`, `PaymentEvent` or `TransactionRecord` rows. Invalid recipient/asset/amount drafts, `CONTACT` drafts/contact metadata, disabled payments and unavailable Horizon account/fee checks are downgraded to `CLARIFICATION`; disabled or unavailable cases include an explicit warning and never return a ready `PAYMENT_DRAFT`.
+
+Approved providers are fixed in code: primary Gemini Developer API `gemini-3.5-flash-lite` (`AI_PRIMARY_PROVIDER=gemini`) and fallback Groq `openai/gpt-oss-20b` (`AI_FALLBACK_PROVIDER=groq`), using direct HTTP `fetch` with bounded `AI_TIMEOUT_MS` (default 20,000, valid 1,000–60,000). Provider abort timers stay active through response-body parsing, and the registry enforces a total provider deadline with one full fallback attempt reserved after the primary attempts. No paid provider or model is selected automatically. AI configuration is optional at startup; partial or unapproved provider pairs fail startup validation, while absent provider keys keep the API running and AI requests return `503 AI_UNAVAILABLE`. Accepted provider choices: Gemini primary/fallback failure/timeout/invalid output after repair → fallback; if both fail or output remains invalid → `503 AI_UNAVAILABLE` and a redacted `AI_OUTPUT_REJECTED` metadata log. The response guard rejects fabricated transaction hashes, common payment completion or verification claims, invented balances not present in tool data (including balance labels and account/funds wording), and echoed secrets. Stage 1 transport cards allow only `recipientType: "ADDRESS"` (or null on a partial clarification card) with `contactId` and `recipientName` always null; `CONTACT` drafts and unverified contact metadata are rejected. A disabled payment kill switch or unavailable Horizon account/fee checks return `CLARIFICATION` with `PAYMENTS_DISABLED` or `BALANCE_UNAVAILABLE` warnings, never a ready `PAYMENT_DRAFT`. Detected secrets return `200` `REFUSAL` with `reasonCode = SECRET_INPUT` and never reach the provider, logs or storage; bare 64-character hex transaction hashes are not treated as private keys. Rate-limit or daily-cap rejection returns `429 AI_RATE_LIMITED` with `Retry-After` (daily cap uses seconds to the next 00:00 UTC); a missing or unavailable Redis store fails closed with `503 RATE_LIMIT_UNAVAILABLE`. Provider API keys, raw prompts, raw model output, message content and reply text are never logged, persisted or returned in errors.
+
+OpenAPI records `/api/v1/ai/messages` and the strict `Ai*` schemas; the OpenAPI contract check verifies the path, bearer security, request boundary, transport schemas and AI error codes. Tests cover configuration, provider adapters, timeout/fallback, one-repair validation, secret screening, response guard, tool restrictions, read-only draft validation, no-payment-record guarantees, auth/validation errors, rate limiting, daily cap, fail-closed Redis and metadata-only logging using mocked provider responses and synthetic data. No live provider calls or real wallet/payment data were used.
+
+Deferred from later stages: conversation persistence and migrations, contact lookup/disambiguation, transaction-status tool, `draftToken`, preferences, AI conversations/suggested-prompts endpoints, frontend UI, streaming, live provider smoke evidence and any paid-tier integration.
+
+### 9.5 Phase 9 Stage 2 Step 4 conversation API increment (2026-12-19)
+
+This increment implements the authenticated conversation read and delete endpoints. `POST /api/v1/ai/messages` persistence is recorded separately in §9.6. All endpoints take the user only from the authenticated session and reject unknown query parameters or client-supplied `userId`.
+
+- `GET /api/v1/ai/conversations` — returns only the session user's conversations, ordered by `updatedAt DESC, id DESC`. Pagination: `page` default 1, `limit` default 20, maximum 50. Response: `{ items: [{ id, title, createdAt, updatedAt }], total, page, limit, totalPages, hasMore }`. Messages are not included. No database writes, provider calls or saving setting checks occur.
+- `GET /api/v1/ai/conversations/{id}` — requires a UUID. Missing and foreign conversations both return `404 NOT_FOUND` with the same safe message. Returns `{ conversation: { id, title, createdAt, updatedAt }, messages: [{ id, role, content, structured, createdAt }], total, page, limit, totalPages, hasMore }`. Messages are ordered by `createdAt ASC, id ASC`; pagination uses `page` default 1, `limit` default 50, maximum 100. Only `USER` and `ASSISTANT` messages are returned; `TOOL` is excluded. `toolCalls` and other internal fields are omitted. Stored `structured` data is strictly validated against `AiResultSchema` before return; invalid or corrupted stored data is returned as `null` and `structured` is always `null` for `USER` messages.
+- `DELETE /api/v1/ai/conversations/{id}` — requires a UUID. Deletes only an owned conversation; missing and foreign both return the same `404 NOT_FOUND` response; success returns `204` with no body. Database foreign keys cascade-delete messages and set `payment_intents.conversation_id` to `NULL`. Payment records, transactions and audit records are never deleted.
+- `DELETE /api/v1/ai/conversations` — deletes all conversations and messages for the session user and returns `200 { deleted: number }`. It works even when `saveConversations` is false and does not affect other users or payment records.
+
+Privacy and reliability: existing conversations stay readable and deletable when saving is disabled; GET and DELETE routes do not check the saving preference. Invalid UUIDs and pagination values return `400 VALIDATION_ERROR`. Database failures return `503 DATABASE_UNAVAILABLE` with a safe generic message. Conversation contents, structured data and raw database errors are never logged. OpenAPI documents these paths and strict response schemas; `scripts/check-openapi.mjs` verifies paths, bearer security, pagination limits and response strictness.
+
+### 9.6 Phase 9 Stage 2 Step 5 AI message persistence increment (2026-12-19)
+
+This increment integrates conversation persistence into `POST /api/v1/ai/messages` using the existing conversation repository and user preferences. Authentication, request strictness, AI rate limits, the daily cap, provider fallback/repair, secret screening, response guard, read-only tools and payment behavior are unchanged.
+
+**Request contract:** the existing strict body is extended so `conversationId` is an optional UUID or `null`, and `ephemeralHistory` remains optional with at most 20 entries and 1–2,000 characters per message. Unknown fields, including client `userId`, wallet or ownership fields, return `400 VALIDATION_ERROR`. The session user is always used for ownership.
+
+**Response contract:** the canonical `AiMessageResponse` shape is unchanged (`conversationId`, `message { id, role, content, createdAt }`, `result`). When saving is enabled and the request succeeds, `conversationId` and `message.id` are the persisted UUIDs and `message.createdAt` matches the persisted assistant message time. When saving is disabled, `conversationId` and `message.id` are `null`. Secret refusals return the existing `200 REFUSAL` (`reasonCode = SECRET_INPUT`) with null IDs and are never persisted.
+
+**Saving enabled (`saveConversations` true):** with no `conversationId`, a new conversation is created; with an existing `conversationId`, only the authenticated user's conversation is loaded. Foreign or missing IDs return `404 NOT_FOUND` before provider calls. Client `ephemeralHistory` is ignored; up to the last 20 server-owned USER/ASSISTANT history messages are screened and used. After the incoming message and history pass secret screening, the provider result is generated, validated and guard-checked before any write. The screened user message and validated assistant message (with canonical `structured` data, no TOOL rows or tool metadata) are persisted as one atomic pair, which also updates conversation `updatedAt`. The title is generated only from the first screened non-secret user message: whitespace/control characters collapse to one space, the text is trimmed, and it is limited to 80 characters (fallback `New conversation`). Later messages never change the title.
+
+**Saving disabled (`saveConversations` false):** the endpoint is stateless. No conversation or message rows are created or updated; bounded validated `ephemeralHistory` is used (and screened for secrets before provider use). A non-null `conversationId` returns `409 CONFLICT` before provider calls or writes. Saved conversations remain readable and deletable through the separate GET/DELETE endpoints in §9.5.
+
+**Failure and privacy guarantees:** secret input or secret history returns `SECRET_INPUT` with no provider call and no persistence. Provider failure, invalid assistant output, response-guard rejection or a persistence validation failure leaves no partial message rows or conversation updates. Database failures return `503 DATABASE_UNAVAILABLE` with a safe generic message; raw database errors are logged/returned nowhere. Only metadata is logged; message content, history, provider output and raw errors are not logged.
+
+OpenAPI records the optional UUID/null `conversationId`, bounded `ephemeralHistory` usage, and the `404`, `409` and `503 DATABASE_UNAVAILABLE` responses for `/api/v1/ai/messages`. Tests in `apps/api/test/ai-persistence.test.mjs` cover persistence, stateless mode, ID ownership, conflicts, history precedence, secret handling, failure atomicity, safe database errors, titles and response IDs using in-memory/fake repositories and mocked providers.
+
+### 9.7 Phase 9 Stage 2 Step 6 security and contract hardening (2026-12-19)
+
+This pass corrected contract and repository gaps without adding features or changing payment/provider behavior:
+
+- Server-owned history loading now returns the exact newest 20 USER/ASSISTANT messages for conversations longer than 100 messages; short conversations are unchanged. Long conversations were previously under-filled by page-boundary alignment.
+- Conversation repositories validate persistence roles at runtime: only a USER user message and an ASSISTANT assistant message can be written, before any transaction or in-memory write. Unexpected stored roles are dropped during Prisma message mapping instead of being coerced to USER. The in-memory repository also filters roles and totals to USER/ASSISTANT.
+- Conversation title normalization also replaces C1 control characters (U+007F–U+009F) with a single space.
+- OpenAPI contract checks now verify the exact four boolean notification keys and nullable update fields alongside existing strictness and pagination checks.
+- Regression tests cover long-history pagination, repository-level TOOL/wrong-role rejection before writes, unexpected stored role filtering, secret ephemeral history with saving disabled, conversation-load database failures and expanded notification validation.
+
 ## 10. Payments (API-011 – API-016)
 
 ### 10.1 State machine and reservation lifecycle
@@ -532,6 +605,23 @@ If the ledger shows failure → `FAILED`, release reservation.
 If not found after `STELLAR_VERIFICATION_WINDOW_SECONDS` (default 60 s, approved UA-001) of polling with backoff → `VERIFICATION_REQUIRED` (reservation stays held). Later background checks or the reconciliation job resolve it; release occurs only if the actual `txMaxTime + 60 s` has passed and the hash is still absent on a validated ledger → `EXPIRED`.
 `GET /payments/intents/{id}` is read-only and returns the latest stored status and verification object. It does not trigger Horizon polling or database writes. Rate limit applies to the explicit `/verify` endpoint.
 
+### 10.9 Phase 7 implementation record (2026-12-18)
+
+Implemented endpoints (all mounted under `/api/v1/payments`, all require the Bearer access token and are scoped to the session wallet; missing rate-limit store fails closed):
+
+| Method and path | Implemented behaviour |
+|---|---|
+| `GET /options` | Returns `{ network: "testnet", networkPassphrase, paymentsEnabled, assets: [{ code, issuer, assetKey }], usdcProblem }`. USDC is included only when `STELLAR_ASSET_ALLOWLIST` includes `USDC` and `USDC_ASSET_ISSUER` is a valid Testnet issuer. |
+| `POST /intents` | Header `Idempotency-Key` (UUID) or body `idempotencyKey`; strict body `{ recipient, assetCode, amount, source?: "MANUAL" }`. Server validates recipient StrKey/self/account existence, allowlist, amount precision, balance, limits and current fee. Returns `{ intent, limits: { maxPerTransaction, dailyLimit, remainingToday }, expiresAt }`. Replayed same payload returns the existing intent; conflicting payload returns `409 DUPLICATE_PAYMENT`/conflict. |
+| `GET /intents/:id` | Returns owned intent or `404`. No writes and no Horizon polling. |
+| `POST /intents/:id/authorize` | Atomically reserves spending usage, sets `authorizationExpiresAt`/`txMaxTime`, returns `{ authorizationExpiresAt, txMaxTime, networkPassphrase, baseFeeStroops, sequence, intent }`. The transaction `sequence` used by `TransactionBuilder` is the returned account sequence + 1; `/signed` verifies this exact value. |
+| `POST /intents/:id/reject` | Marks `REJECTED_BY_USER`, releases the reservation once. Idempotent. |
+| `POST /intents/:id/signed` | Body `{ signedXdr }`. Verifies single payment operation, source, recipient, asset/issuer, normalized amount, no memo, exact fee, exact sequence, valid timebounds, and an Ed25519 signature for the session key. Stores hash and actual `maxTime`; duplicate hash returns `409 DUPLICATE_PAYMENT`; mismatch returns `422 XDR_MISMATCH` without release while the signing window remains. |
+| `POST /intents/:id/submitted` | Body `{ txHash, outcomeHint: "ACCEPTED" | "SUBMITTED" | "ERROR", errorCode? }`. Hint is never final; runs independent verification and returns `{ status, txHash, ledger, explorerUrl, intent }`. |
+| `POST /intents/:id/verify` | Rate-limited explicit verification. Returns the same result shape. `SUCCESSFUL` only on a validated ledger match; ledger failure releases; pending/verification-required keep the reservation; absent after `txMaxTime + 60 s` on a validated ledger becomes `EXPIRED` and releases. |
+
+Implementation details: payment error codes are documented in `apps/api/openapi.json` (`INVALID_RECIPIENT`, `UNSUPPORTED_ASSET`, `AMOUNT_INVALID`, `INSUFFICIENT_BALANCE`, `LIMIT_NOT_CONFIGURED`, `LIMIT_EXCEEDED`, `WALLET_MISMATCH`, `INTENT_EXPIRED`, `INTENT_NOT_SIGNED`, `XDR_MISMATCH`, `DUPLICATE_PAYMENT`, `VERIFICATION_FAILED`, `PAYMENTS_DISABLED`). The Phase 7 request body for `/intents` uses a flat recipient string rather than the `{ type, address/contactId }` object described in §10.2 because contacts are not implemented in this increment; AI-draft/contact fields and memo are rejected as unsupported. Default spending-limit rows are persisted on first use with `DEFAULT_LIMIT_APPLIED`; a background reconciliation worker is not yet implemented (expiry is checked lazily on payment requests).
+
 ## 11. Transactions (API-017)
 
 | Method | Path | Description |
@@ -544,6 +634,14 @@ If not found after `STELLAR_VERIFICATION_WINDOW_SECONDS` (default 60 s, approved
 History sync: fetch transactions/payments affecting the wallet address from Horizon (paginated with a bounded window, e.g., last 200 transactions or cursor stored per wallet), map each relevant operation to one `TransactionRecord` with its `operationIndex`, and upsert with the unique key `(userId, network, txHash, operationIndex)` in [06-DATABASE-DESIGN.md](./06-DATABASE-DESIGN.md) §3.11. Mark source `EXTERNAL` unless linked to a `PaymentIntent`. Never mark `EXTERNAL` records as verified OrbitPay payments. Inbound and outbound both included (PRD-049).
 
 CSV columns: `date_utc, direction, source, status, asset, amount, fee_xlm, counterparty, memo, tx_hash, ledger, explorer_url`.
+
+### 11.1 Phase 8 implemented increment (2026-12-19)
+
+Implemented endpoints:
+- `GET /api/v1/transactions` — authenticated, session-wallet-scoped list. Strict query schema accepts `network=testnet`, `direction` (`SENT|RECEIVED`), `asset`, `status` (`SUCCESSFUL|FAILED|PENDING|UNVERIFIED`), `source` (`ORBITPAY_AI|EXTERNAL`), `from`, `to`, `q`, `page`, `limit`. Unknown parameters and client-supplied `wallet`/`address` are rejected with `400 VALIDATION_ERROR`; Mainnet is rejected with `400 VALIDATION_ERROR`; an unconfigured USDC asset returns `400 UNSUPPORTED_ASSET`. Returns `{ items, total, page, limit, totalPages, hasMore, summary, supportedAssets, excludedUnsupportedCount, meta }`.
+- `GET /api/v1/transactions/{id}` — detail for `<64-hex-txHash>:<operationIndex>`, re-verified against Stellar Testnet Horizon. Returns `{ transaction }`; malformed ids return 400, missing or foreign-wallet ids return 404, Horizon failures return 503 `NETWORK_UNAVAILABLE`.
+
+Data sourcing: live Horizon account transactions (latest 200) decoded server-side plus existing `TransactionRecord` and `PaymentIntent` rows for the same user/wallet/TESTNET. External rows are `EXTERNAL` and never OrbitPay AI verified; matched verified records are `ORBITPAY_AI` with `orbitPayVerified: true` only after field matching and `VERIFIED_SUCCESS`. Transaction status is `SUCCESSFUL`/`FAILED` only for ledger-validated records; pending ledger records and pending intents are `PENDING`; unverified or unmatched submitted intents are `UNVERIFIED`. Prepared/rejected intents are not shown as successful transfers. No new database model or migration was added. Deferred from this increment: `POST /transactions/sync`, `GET /transactions/export` (CSV), background reconciliation and stored cursor sync.
 
 ## 12. Security Activity (API-018)
 
@@ -586,6 +684,8 @@ All support inputs pass a secret-screening check. If suspected key/phrase conten
 | VERIFY | `/verify`, `/transactions/sync` | 30/min/user |
 | READ | GET endpoints | 120/min/user |
 | SUPPORT | ticket/feedback creation | 10/hour/user |
+
+Phase 3.2 provides the reusable Redis-backed rate-limit base (`src/lib/rate-limit.ts`) with namespaced keys, `429` + `Retry-After` and fail-closed `503 RATE_LIMIT_UNAVAILABLE`. No endpoint-specific limit is active until its routes exist.
 
 ## 16. API Acceptance Criteria
 

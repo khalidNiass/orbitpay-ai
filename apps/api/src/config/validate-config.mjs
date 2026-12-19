@@ -1,5 +1,5 @@
-// Phase 1 minimal startup configuration validation foundation. Node built-ins only.
-// Phase 3 integrates this module into Express startup and implements the full env contract.
+// Phase 1 full-contract startup configuration validation foundation. Node built-ins only.
+// Retained for later Phase 3 increments; Phase 3.1 startup uses src/config/env.ts.
 // Error entries contain variable names and reason codes only. Never include values.
 
 const NODE_ENVS = new Set(['development', 'test', 'production']);

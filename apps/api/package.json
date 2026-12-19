@@ -4,7 +4,37 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "db:generate": "prisma generate",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
+    "db:validate": "prisma validate",
+    "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "postinstall": "prisma generate",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
     "test:config": "node --test src/config/validate-config.test.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@prisma/client": "7.10.1",
+    "cors": "2.8.6",
+    "express": "5.3.0",
+    "helmet": "9.0.0",
+    "ioredis": "6.2.0",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "@types/pg": "8.23.1",
+    "@types/supertest": "7.2.1",
+    "prisma": "7.10.1",
+    "supertest": "7.3.2"
   }
 }

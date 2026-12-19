@@ -92,16 +92,16 @@ All authenticated routes require an active wallet session. Unauthenticated acces
 
 | ID | Requirement | Priority |
 |---|---|---|
-| PRD-001 | Show headline: "The smarter way to send payments on Stellar". | Must |
-| PRD-002 | Provide a large hero section with a custom animated illustration explaining the payment workflow. | Must |
-| PRD-003 | Present features and capabilities. | Must |
-| PRD-004 | Present a "How it works" section describing the 12-step payment lifecycle defined in §6.0. | Must |
-| PRD-005 | Present security and user-control messaging consistent with NR-001 – NR-017. | Must |
-| PRD-006 | Present a plain-language explanation of the Stellar blockchain. | Must |
-| PRD-007 | Present an FAQ. | Must |
-| PRD-008 | Provide a final "Get Started" call to action and footer navigation. | Must |
-| PRD-009 | Main call to action is "Connect Wallet". | Must |
-| PRD-010 | Include pricing plans from the beginning, with actual prices marked "TBD" (see OD-010). Do not advertise unimplemented capabilities or unsupported security guarantees. | Must |
+| PRD-001 | Show eyebrow "INTELLIGENT PAYMENTS ON STELLAR" and headline "Payments on Stellar, intelligently simplified." | Must |
+| PRD-002 | Provide a large hero section with a premium dashboard illustration clearly labelled as illustrative; never show fabricated wallet balances, connected-wallet states or completed transactions. | Must |
+| PRD-003 | Present three benefits under the heading "Designed around the way you pay.": simpler payment instructions, you stay in control, and built for individuals and businesses. | Must |
+| PRD-004 | Present a "How it works" section under the heading "From payment instructions to verified transactions." with the intended four-step workflow: Describe, Review, Approve, Verify. State through one concise early-preview disclosure that these steps describe the intended product workflow, not current functionality. | Must |
+| PRD-005 | Present security and user-control messaging under the heading "Your wallet. Your decisions." with non-custodial design, wallet-controlled transaction approval, no private-key or recovery-phrase collection, and the disclosure that security features are subject to implementation and verification with no independent security audit claimed. | Must |
+| PRD-006 | Keep the early-product-preview status visible as "Early product preview · Stellar Testnet". Do not describe OrbitPay AI as a fully operational payment platform or imply that wallet connections, payment preparation, signing, submission or ledger verification currently work. | Must |
+| PRD-007 | Do not show an FAQ on the landing page. FAQ content remains part of the Help and Support area (PRD-092). | Must |
+| PRD-008 | Provide a final CTA under the heading "A smarter payment experience starts here." with "Explore OrbitPay AI" and "Back to top", and a clean footer with product links (How it works, Benefits, Security), Help and Support, and the early-preview status. | Must |
+| PRD-009 | Primary landing CTAs read "Explore OrbitPay AI" and open a working preview destination. The header "Connect Wallet" action opens the existing explanatory preview dialog. Do not show unfinished Privacy or Terms links until those pages exist. | Must |
+| PRD-010 | Do not show pricing plans on the landing page. Pricing details remain open under OD-010 for a future content update. Do not advertise unimplemented capabilities or unsupported security guarantees. | Must |
 | PRD-010A | Initial theme follows the visitor's device preference (`prefers-color-scheme`); a manual toggle is available. | Should |
 
 ### 5.2 Overview / Dashboard
@@ -243,7 +243,7 @@ All authenticated routes require an active wallet session. Unauthenticated acces
 
 ### 6.0 The 12-Step Payment Lifecycle
 
-This is the single canonical definition of the 12-step payment lifecycle. PRD-004, [02-UI-UX-SPECIFICATION.md](./02-UI-UX-SPECIFICATION.md) §3 and [16-HACKATHON-SUBMISSION.md](./16-HACKATHON-SUBMISSION.md) §6 refer to this list. It matches the flows in [05-SYSTEM-ARCHITECTURE.md](./05-SYSTEM-ARCHITECTURE.md) §4 and the payment states in [07-API-SPECIFICATION.md](./07-API-SPECIFICATION.md) §10.
+This is the single canonical definition of the 12-step payment lifecycle. The landing page presents the currently approved four-step workflow (Describe, Review, Approve, Verify) as a simplified view of this lifecycle; PRD-004 and [02-UI-UX-SPECIFICATION.md](./02-UI-UX-SPECIFICATION.md) §3 describe that four-step workflow. [16-HACKATHON-SUBMISSION.md](./16-HACKATHON-SUBMISSION.md) §6 refers to this full lifecycle. It matches the flows in [05-SYSTEM-ARCHITECTURE.md](./05-SYSTEM-ARCHITECTURE.md) §4 and the payment states in [07-API-SPECIFICATION.md](./07-API-SPECIFICATION.md) §10.
 
 1. **Describe the payment.** The user writes a natural-language request in the AI Assistant or opens Send Payment and enters the details manually.
 2. **Prepare a draft.** The AI returns a schema-validated draft, or the manual form is validated. The AI never signs, approves or submits.
@@ -331,16 +331,16 @@ This is the master traceability matrix. Detailed test cases live in [12-TESTING-
 
 | Req ID | Short description | Documentation reference | Phase | Test ID | Acceptance evidence |
 |---|---|---|---|---|---|
-| PRD-001 | Landing headline | [02-UI-UX-SPECIFICATION.md](./02-UI-UX-SPECIFICATION.md) §3 | 2 | TEST-UI-01 | Playwright landing assertion + screenshot |
-| PRD-002 | Animated hero illustration | 02 §3 | 2 | TEST-UI-01 | Screenshot; reduced-motion check |
-| PRD-003 | Landing features section | 02 §3 | 2 | TEST-UI-01 | Playwright content assertion + screenshot |
-| PRD-004 | "How it works" presents the 12-step lifecycle | 02 §3; 01 §6.0 | 2 | TEST-UI-02 | Content assertion: all 12 steps present and match §6.0 |
-| PRD-005 | Security messaging | 02 §3; [08-SECURITY-ARCHITECTURE.md](./08-SECURITY-ARCHITECTURE.md) | 2 | TEST-UI-02 | Content review checklist |
-| PRD-006 | Plain-language Stellar explanation | 02 §3 | 2 | TEST-UI-01 | Content assertion + screenshot |
-| PRD-007 | Landing FAQ | 02 §3 | 2 | TEST-UI-01 | Content assertion (at least 8 questions) |
-| PRD-008 | Final CTA and footer navigation | 02 §3 | 2 | TEST-UI-01 | Playwright link check |
-| PRD-009 | Main call to action is "Connect Wallet" | 02 §3 | 2 | TEST-UI-01 | Playwright assertion |
-| PRD-010 | Pricing marked TBD | 02 §3 | 2 | TEST-UI-01 | Screenshot |
+| PRD-001 | Landing eyebrow and headline | [02-UI-UX-SPECIFICATION.md](./02-UI-UX-SPECIFICATION.md) §3 | 2 | TEST-UI-01 | Playwright landing assertion + screenshot |
+| PRD-002 | Illustrative hero dashboard preview | 02 §3 | 2 | TEST-UI-01 | Screenshot; reduced-motion check; no fabricated data assertion |
+| PRD-003 | Three benefits section | 02 §3 | 2 | TEST-UI-01 | Playwright content assertion + screenshot |
+| PRD-004 | "How it works" presents the intended four-step workflow with early-preview disclosure | 02 §3 | 2 | TEST-UI-02 | Content assertion: four approved steps present with disclosure |
+| PRD-005 | Security messaging and no-audit-claim disclosure | 02 §3; [08-SECURITY-ARCHITECTURE.md](./08-SECURITY-ARCHITECTURE.md) | 2 | TEST-UI-02 | Content review checklist |
+| PRD-006 | Early-product-preview status and no unsupported functionality claims | 02 §3 | 2 | TEST-UI-01 | Content assertion |
+| PRD-007 | No landing FAQ | 02 §3 | 2 | TEST-UI-01 | Content assertion (no FAQ section) |
+| PRD-008 | Final CTA and footer navigation without unfinished legal links | 02 §3 | 2 | TEST-UI-01 | Playwright link check |
+| PRD-009 | Primary CTA "Explore OrbitPay AI"; header Connect Wallet opens explanatory preview dialog | 02 §3 | 2 | TEST-UI-01 | Playwright assertion |
+| PRD-010 | No landing pricing; OD-010 remains open | 02 §3 | 2 | TEST-UI-01 | Content assertion (no pricing section) |
 | PRD-010A | Initial theme follows device preference; manual toggle available | 02 §3; [03-DESIGN-SYSTEM.md](./03-DESIGN-SYSTEM.md) §2.3 | 2 | TEST-UI-01 | Playwright color-scheme emulation + screenshot |
 | PRD-011 – PRD-022 | Dashboard | 02 §4 | 2, 5, 8 | TEST-UI-03, TEST-FX-01 | Playwright dashboard test; screenshot with real Testnet data |
 | PRD-023 – PRD-033 | AI Assistant | [09-AI-ASSISTANT-SPECIFICATION.md](./09-AI-ASSISTANT-SPECIFICATION.md) | 6 | TEST-AI-01 – TEST-AI-07 | API test output; UI screenshot |

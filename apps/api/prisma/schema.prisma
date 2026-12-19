@@ -1,0 +1,435 @@
+// OrbitPay AI Prisma schema — Phase 3.2 database foundation.
+// Baseline models only: User, Wallet, Session, AuthChallenge, UserPreference,
+// AuditLog, SecurityEvent and SpendingLimit. Later phases add other models.
+//
+// MONEY REPRESENTATION (fixed once in this migration):
+// Stellar amounts use PostgreSQL NUMERIC(20, 7) via Prisma Decimal. They are
+// never stored as floating point. API responses return fixed-scale decimal
+// strings (for example "25.0000000"). Prisma returns Decimal objects; services
+// must convert them to strings at the API boundary and must not use JS Number
+// for monetary arithmetic.
+//
+// Timestamps are UTC TIMESTAMPTZ.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  DELETING
+  DELETED
+}
+
+enum StellarNetwork {
+  TESTNET
+  MAINNET
+}
+
+// Extensible: additional wallets require a reviewed migration.
+enum WalletProvider {
+  FREIGHTER
+}
+
+enum ChallengePurpose {
+  LOGIN
+  ACCOUNT_DELETE
+}
+
+enum Theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum AuditActor {
+  USER
+  SYSTEM
+  AI
+  SUPPORT
+}
+
+enum SecuritySeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum PaymentStatus {
+  PREPARED
+  AWAITING_APPROVAL
+  SIGNED
+  SUBMITTED
+  PENDING_VERIFICATION
+  VERIFICATION_REQUIRED
+  SUCCESSFUL
+  FAILED
+  REJECTED_BY_USER
+  EXPIRED
+}
+
+enum PaymentSource {
+  MANUAL
+  AI
+  PREFILLED
+}
+
+enum PaymentActor {
+  USER
+  SYSTEM
+  AI
+  NETWORK
+}
+
+enum TransactionDirection {
+  SENT
+  RECEIVED
+  OTHER
+}
+
+enum TransactionSource {
+  ORBITPAY_AI
+  EXTERNAL
+}
+
+enum TransactionStatus {
+  SUCCESSFUL
+  FAILED
+  PENDING
+}
+
+enum VerificationOutcome {
+  VERIFIED_SUCCESS
+  VERIFIED_FAILURE
+  NOT_FOUND
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+model User {
+  id          String     @id @default(uuid()) @db.Uuid
+  displayName String?    @map("display_name") @db.VarChar(60)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  status      UserStatus @default(ACTIVE)
+
+  wallets         Wallet[]
+  sessions        Session[]
+  preference      UserPreference?
+  spendingLimits  SpendingLimit[]
+  auditLogs       AuditLog[]
+  securityEvents  SecurityEvent[]
+  paymentIntents  PaymentIntent[]
+  spendingUsage   SpendingUsage[]
+  transactions    TransactionRecord[]
+  aiConversations AiConversation[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  address        String         @db.VarChar(56)
+  network        StellarNetwork
+  walletProvider WalletProvider @default(FREIGHTER) @map("wallet_provider")
+  isPrimary      Boolean        @default(true) @map("is_primary")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One account per Stellar wallet address per network.
+  @@unique([address, network])
+  @@index([userId])
+  @@map("wallets")
+}
+
+model Session {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @map("user_id") @db.Uuid
+  network          StellarNetwork
+  refreshTokenHash String         @unique @map("refresh_token_hash") @db.VarChar(64)
+  userAgentHash    String?        @map("user_agent_hash") @db.VarChar(64)
+  ipHash           String?        @map("ip_hash") @db.VarChar(64)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt       DateTime       @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  expiresAt        DateTime       @map("expires_at") @db.Timestamptz(6)
+  revokedAt        DateTime?      @map("revoked_at") @db.Timestamptz(6)
+  revokedReason    String?        @map("revoked_reason") @db.VarChar(32)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuthChallenge {
+  id              String           @id @default(uuid()) @db.Uuid
+  nonce           String           @unique @db.VarChar(64)
+  walletAddress   String           @map("wallet_address") @db.VarChar(56)
+  network         StellarNetwork
+  message         String           @db.Text
+  purpose         ChallengePurpose @default(LOGIN)
+  reauthTokenHash String?          @map("reauth_token_hash") @db.VarChar(64)
+  reauthExpiresAt DateTime?        @map("reauth_expires_at") @db.Timestamptz(6)
+  reauthUsedAt    DateTime?        @map("reauth_used_at") @db.Timestamptz(6)
+  ipHash          String?          @map("ip_hash") @db.VarChar(64)
+  expiresAt       DateTime         @map("expires_at") @db.Timestamptz(6)
+  consumedAt      DateTime?        @map("consumed_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("auth_challenges")
+}
+
+model UserPreference {
+  userId            String   @id @map("user_id") @db.Uuid
+  theme             Theme    @default(SYSTEM)
+  language          String   @default("en") @db.VarChar(16)
+  // OD-012 is open: no fiat currency default is assumed until it is approved.
+  fiatCurrency      String?  @map("fiat_currency") @db.VarChar(10)
+  saveConversations Boolean  @default(true) @map("save_conversations")
+  analyticsOptIn    Boolean  @default(false) @map("analytics_opt_in")
+  notifications     Json?
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// Per-asset limits (ADR-011). Amounts are Decimal(20, 7) in the asset's own
+// units: XLM for native XLM, USDC for USDC:<issuer>.
+model SpendingLimit {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  assetKey            String   @map("asset_key") @db.VarChar(80)
+  assetCode           String   @map("asset_code") @db.VarChar(10)
+  assetIssuer         String?  @map("asset_issuer") @db.VarChar(56)
+  maxPerTransaction   Decimal  @map("max_per_transaction") @db.Decimal(20, 7)
+  dailyLimit          Decimal  @map("daily_limit") @db.Decimal(20, 7)
+  warningThresholdPct Int      @default(80) @map("warning_threshold_pct")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetKey])
+  @@index([userId])
+  @@map("spending_limits")
+}
+
+// Phase 7 spending usage: committed and reserved amounts per asset per UTC day.
+model SpendingUsage {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  assetKey       String   @map("asset_key") @db.VarChar(80)
+  usageDate      DateTime @map("usage_date") @db.Date
+  usedAmount     Decimal  @default(0) @map("used_amount") @db.Decimal(20, 7)
+  reservedAmount Decimal  @default(0) @map("reserved_amount") @db.Decimal(20, 7)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetKey, usageDate])
+  @@index([userId])
+  @@map("spending_usage")
+}
+
+// Phase 7 payment intent with explicit lifecycle, reservation and idempotency fields.
+model PaymentIntent {
+  id                     String         @id @default(uuid()) @db.Uuid
+  userId                 String         @map("user_id") @db.Uuid
+  network                StellarNetwork
+  sourceAddress          String         @map("source_address") @db.VarChar(56)
+  recipientAddress       String         @map("recipient_address") @db.VarChar(56)
+  assetCode              String         @map("asset_code") @db.VarChar(10)
+  assetIssuer            String?        @map("asset_issuer") @db.VarChar(56)
+  amount                 Decimal        @db.Decimal(20, 7)
+  memo                   String?        @db.VarChar(28)
+  memoType               String?        @map("memo_type") @db.VarChar(16)
+  status                 PaymentStatus  @default(PREPARED)
+  source                 PaymentSource  @default(MANUAL)
+  idempotencyKey         String         @map("idempotency_key") @db.Uuid
+  payloadHash            String         @map("payload_hash") @db.VarChar(64)
+  warnings               Json           @default("[]")
+  feeStroops             Int?           @map("fee_stroops")
+  sequence               String?        @db.VarChar(32)
+  txHash                 String?        @unique @map("tx_hash") @db.VarChar(64)
+  signedXdrHash          String?        @map("signed_xdr_hash") @db.VarChar(64)
+  reservationAssetKey    String?        @map("reservation_asset_key") @db.VarChar(80)
+  reservedAmount         Decimal?       @map("reserved_amount") @db.Decimal(20, 7)
+  reservedAt             DateTime?      @map("reserved_at") @db.Timestamptz(6)
+  reservationReleasedAt  DateTime?      @map("reservation_released_at") @db.Timestamptz(6)
+  committedAt            DateTime?      @map("committed_at") @db.Timestamptz(6)
+  txMaxTime              DateTime?      @map("tx_max_time") @db.Timestamptz(6)
+  failureReason          String?        @map("failure_reason") @db.VarChar(120)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  preparedAt             DateTime?      @map("prepared_at") @db.Timestamptz(6)
+  authorizedAt           DateTime?      @map("authorized_at") @db.Timestamptz(6)
+  submittedAt            DateTime?      @map("submitted_at") @db.Timestamptz(6)
+  resolvedAt             DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  expiresAt              DateTime?      @map("expires_at") @db.Timestamptz(6)
+  authorizationExpiresAt DateTime?      @map("authorization_expires_at") @db.Timestamptz(6)
+  authorizedTxMaxTime    DateTime?      @map("authorized_tx_max_time") @db.Timestamptz(6)
+  conversationId         String?        @map("conversation_id") @db.Uuid
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation      AiConversation?    @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  events            PaymentEvent[]
+  transactionRecord TransactionRecord?
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([conversationId])
+  @@map("payment_intents")
+}
+
+model AiConversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @db.VarChar(80)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages       AiMessage[]
+  paymentIntents PaymentIntent[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  role           AiMessageRole
+  content        String        @db.Text
+  structured     Json?
+  toolCalls      Json?         @map("tool_calls")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  tokenCount     Int?          @map("token_count")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model PaymentEvent {
+  id              String         @id @default(uuid()) @db.Uuid
+  paymentIntentId String         @map("payment_intent_id") @db.Uuid
+  fromStatus      PaymentStatus? @map("from_status")
+  toStatus        PaymentStatus  @map("to_status")
+  actor           PaymentActor
+  metadata        Json           @default("{}")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentIntentId, createdAt])
+  @@map("payment_events")
+}
+
+model TransactionRecord {
+  id              String               @id @default(uuid()) @db.Uuid
+  userId          String               @map("user_id") @db.Uuid
+  walletAddress   String               @map("wallet_address") @db.VarChar(56)
+  network         StellarNetwork
+  txHash          String               @map("tx_hash") @db.VarChar(64)
+  ledger          Int?
+  direction       TransactionDirection
+  counterparty    String?              @db.VarChar(56)
+  assetCode       String               @map("asset_code") @db.VarChar(10)
+  assetIssuer     String?              @map("asset_issuer") @db.VarChar(56)
+  amount          Decimal              @db.Decimal(20, 7)
+  feeAmount       Decimal?             @map("fee_amount") @db.Decimal(20, 7)
+  memo            String?              @db.VarChar(28)
+  status          TransactionStatus
+  source          TransactionSource
+  isOrbitPayAi    Boolean              @default(false) @map("is_orbitpay_ai")
+  paymentIntentId String?              @unique @map("payment_intent_id") @db.Uuid
+  operationIndex  Int                  @default(0) @map("operation_index")
+  occurredAt      DateTime             @map("occurred_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentIntent PaymentIntent?            @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
+  verifications TransactionVerification[]
+
+  @@unique([userId, network, txHash, operationIndex])
+  @@index([userId, occurredAt])
+  @@map("transaction_records")
+}
+
+model TransactionVerification {
+  id                  String              @id @default(uuid()) @db.Uuid
+  transactionRecordId String              @map("transaction_record_id") @db.Uuid
+  paymentIntentId     String?             @map("payment_intent_id") @db.Uuid
+  verifiedAt          DateTime            @map("verified_at") @db.Timestamptz(6)
+  ledger              Int
+  horizonResult       Json                @map("horizon_result")
+  checksPassed        Json                @map("checks_passed")
+  outcome             VerificationOutcome
+
+  transactionRecord TransactionRecord @relation(fields: [transactionRecordId], references: [id], onDelete: Cascade)
+
+  @@index([transactionRecordId])
+  @@map("transaction_verifications")
+}
+
+// Audit retention is one year. Records are anonymized, not cascaded, on user deletion.
+model AuditLog {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String?    @map("user_id") @db.Uuid
+  actor      AuditActor
+  action     String     @db.VarChar(100)
+  entityType String     @map("entity_type") @db.VarChar(64)
+  entityId   String?    @map("entity_id") @db.VarChar(64)
+  before     Json?
+  after      Json?
+  requestId  String?    @map("request_id") @db.VarChar(128)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// Security event retention is one year. Never store tokens, keys or phrases in metadata.
+model SecurityEvent {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String?          @map("user_id") @db.Uuid
+  type      String           @db.VarChar(64)
+  severity  SecuritySeverity
+  message   String           @db.VarChar(500)
+  metadata  Json
+  ipHash    String?          @map("ip_hash") @db.VarChar(64)
+  requestId String?          @map("request_id") @db.VarChar(128)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("security_events")
+}

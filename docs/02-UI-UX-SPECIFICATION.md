@@ -40,22 +40,15 @@ This document defines the information architecture, page layouts, interaction ru
 
 Sections in order (PRD-001 – PRD-010A):
 
-1. **Header** — logo, anchor links (Features, How it works, Security, Stellar, Pricing, FAQ), theme toggle, "Connect Wallet" button.
-2. **Hero** — H1 "The smarter way to send payments on Stellar"; supporting text; primary CTA "Connect Wallet"; secondary CTA "See how it works". Animated illustration (SVG/CSS, lightweight) showing: describe → validate → review → sign in Freighter → verify on Stellar. Illustration pauses when off-screen and is static under reduced motion.
-3. **Features** — natural-language payments, explicit approval, ledger verification, spending limits, transaction history, multi-language support (marked "English first").
-4. **How it works** — a short summary of the 12-step payment lifecycle defined in [01-PRODUCT-REQUIREMENTS.md](./01-PRODUCT-REQUIREMENTS.md) §6.0, including the statement that OrbitPay AI never signs or holds funds.
-5. **Security and user control** — states only controls that are planned for MVP: wallet-only auth, Freighter signing, no key storage, spend limits, 7-day sessions. No audit claims.
-6. **Stellar** — short explanation of accounts, XLM, USDC and ledger confirmation.
-7. **Pricing** — three placeholder plan cards (Free, Plus, Business) with "TBD" price labels and a note: "Pricing is not final. No payment is collected in the MVP." (OD-010).
-8. **FAQ** — collapsible list, at least 8 questions.
-9. **Final CTA** — "Get Started" → Connect Wallet.
-10. **Footer** — product links, docs/help links, legal links, network notice.
+1. **Header** — OrbitPay AI logo on the left; theme switch and "Connect Wallet" button on the right. No section navigation links and no mobile section menu. "Connect Wallet" opens the existing explanatory preview dialog (connection is planned for Phase 5; it does not detect Freighter, request a public key or ask for a signature).
+2. **Hero** — eyebrow "INTELLIGENT PAYMENTS ON STELLAR"; H1 "Payments on Stellar, intelligently simplified."; description: "OrbitPay AI is building a smarter way for individuals and businesses to manage Stellar payments. Describe what you need, review the details and stay in control of every approval."; primary CTA "Explore OrbitPay AI" (opens the working preview destination `/dashboard`); secondary CTA "See how it works" (anchor to `#journey`); status "Early product preview · Stellar Testnet". A premium dashboard illustration clearly labelled illustrative. It never shows fabricated wallet balances, connected-wallet states or completed transactions. Motion is static under reduced motion.
+3. **How it works (`#journey`)** — eyebrow "How it works"; heading "From payment instructions to verified transactions."; four steps: Describe ("Explain who you want to pay and how much."), Review ("Check the recipient, asset, amount, fees and limits."), Approve ("Review and approve through your connected Stellar wallet."), Verify ("Confirm the transaction against a validated Stellar ledger."). One concise early-preview disclosure states that these steps describe the intended product workflow and that wallet connection, AI payment preparation, transaction signing and Stellar ledger verification are not available in this preview. The journey stage preview is labelled "Intended workflow preview" and is not an operational feature.
+4. **Benefits (`#benefits`)** — heading "Designed around the way you pay."; three benefits: Simpler payment instructions ("Turn natural-language requests into structured payment details."), You stay in control ("Review every detail before authorizing a transaction."), Built for individuals and businesses ("One focused experience for managing Stellar payments.").
+5. **Security (`#security`)** — heading "Your wallet. Your decisions."; description: "OrbitPay AI is designed around user-controlled payments. Your wallet remains yours, and payment approval stays with you."; three points: Non-custodial design, Wallet-controlled transaction approval, No private-key or recovery-phrase collection; disclosure: "Security features are subject to implementation and verification. No independent security audit is claimed." Do not claim completed security capabilities that are not implemented.
+6. **Final CTA (`#final-cta`)** — heading "A smarter payment experience starts here."; description: "Explore the OrbitPay AI preview and discover a more intuitive approach to Stellar payments."; primary CTA "Explore OrbitPay AI" (`/dashboard`); secondary CTA "Back to top" (`#top`).
+7. **Footer** — OrbitPay AI logo and short description; product links How it works, Benefits, Security; Help and Support link; "Early product preview · Stellar Testnet". Unfinished Privacy and Terms links are not shown until those pages exist.
 
-**Connect Wallet interaction:**
-- If Freighter is absent: explain how to install it and link to the official source; do not offer any alternative that asks for a secret key.
-- If Freighter is locked: show "Unlock Freighter and try again".
-- If Freighter is on the wrong network: show a non-dismissable warning until corrected or acknowledged.
-- After public-key read: show the challenge-signing step ("Sign the message in Freighter. This is free and does not move funds.").
+**Accuracy rules for the landing page:** Do not imply that real wallet connections or payments currently work. Do not fabricate balances, transaction records, wallet states or payment confirmations. Do not imply that an independent security audit has happened. Keep the early-preview status visible without repeating lengthy disclaimers in every section. Every CTA must perform an action that works in the current Phase 2 implementation.
 
 ## 4. Overview / Dashboard (`/dashboard`)
 
@@ -71,6 +64,22 @@ Requirement refs: PRD-011 – PRD-022.
 | UI-016 | Latest 5 transactions table with source badge (OrbitPay AI / External), direction, asset, amount, counterparty, status, date and link to details. "View all" links to `/transactions`. |
 | UI-017 | Network status card: network name, horizon reachability, last refreshed time. |
 | UI-018 | Missing or failed balance fetch shows an error card with retry; never a zero or invented balance. |
+
+### 4.1 Phase 6 Dashboard implementation (2026-12-18)
+
+Implemented subset of PRD-011 – PRD-022 using the existing authenticated wallet/session state and live Testnet Horizon balances. No backend dashboard or transaction endpoint exists yet.
+
+| Area | Implemented behavior |
+|---|---|
+| Header and status | `Overview` heading with connection badge, sign-in badge and `Stellar Testnet` badge. |
+| Balance overview | Navy XLM hero card with live balance, `Live balance` pill, refresh action, updated time and `Native XLM · Stellar Testnet` note. Loading shows a skeleton and status text; errors show `Balance unavailable` and an error card with retry. Never shows zero or invented values. |
+| Account status | Connected account card with wallet provider, network, Testnet verification, sign-in status, public address with copy action and collapsed `Session details`. |
+| Assets | Compact XLM and USDC cards. XLM shows the live balance. USDC shows `Not configured` / `USDC issuer not approved` while OD-005 is open, or invalid issuer / missing trustline states. No invented issuer or balance. |
+| Quick actions | Send Payment links to `/send` (placeholder), Transactions to `/transactions`, Manage Wallet to `/wallet`; Receive is marked `Coming later`. No payment submission or signing. |
+| Recent activity | Genuine empty state: `No recent activity` / `Transaction history is not connected yet.` No transaction model or endpoint exists, so no rows are fabricated. |
+| Auth and session states | Disconnected connect card; wrong-network block; connected-but-unauthenticated sign-in gate with the existing auth panel; expired/revoked session returns to sign-in required; seven-day expiry timer clears the session; account switch clears the dashboard and shows the existing notice. |
+| Responsive and accessibility | Desktop two-column overview, stacked tablet/mobile, no horizontal overflow at 320/768/1440, axe serious/critical violations zero. Screenshots: `dashboard-desktop-light.png`, `dashboard-desktop-dark.png`, `dashboard-mobile-light.png`, `dashboard-mobile-dark.png`. |
+| Deferred | Backend dashboard summary endpoint, transaction/activity model and endpoint, receive address/QR, fiat estimate, AI prompt panel and full route protection. |
 
 ## 5. AI Assistant (`/assistant`)
 
@@ -89,6 +98,8 @@ Requirement refs: PRD-023 – PRD-033; detailed behaviour in [09-AI-ASSISTANT-SP
 | UI-027 | Assistant messages are labelled "AI — verify before paying". AI text is never rendered as trusted HTML. |
 | UI-028 | Typing/streaming indicator while the assistant responds; errors show a retry and a plain-language message. |
 | UI-029 | The assistant cannot perform actions beyond draft preparation; the card's button navigates to Send Payment and never triggers signing. |
+
+**Phase 9 Stage 3 implementation note (2026-12-19):** `/assistant` now implements UI-019 – UI-029 and the Settings `Save AI conversations` control from UI-067, with one approved limitation. UI-022 `Review payment` navigates to `/send`; prefilled handoff and `draftToken` are not implemented yet. Payment draft cards stay read-only and never sign, authorize or call payment endpoints. Conversation rename remains optional and is not implemented. Saving off disables the conversation list in the UI as UI-026 requires; existing conversations stay stored and return when saving is enabled again.
 
 ## 6. Send Payment (`/send`)
 
@@ -116,6 +127,17 @@ Requirement refs: PRD-034 – PRD-048.
 | UI-038 | Failure states distinguish: rejected by user, rejected by network, expired, verification required, timeout. Each shows a clear next step. |
 | UI-039 | Repeating a payment prefills the form but forces a new review. |
 
+### 6.2 Phase 7 Send Payment implementation (2026-12-18)
+
+| Area | Implemented behaviour |
+|---|---|
+| Access and loading | Shows checking, disconnected wallet connect gate, wrong-network block, unauthenticated sign-in gate, session-expired notice, and loading/error/disabled payment-options states. Requires an authenticated verified Testnet wallet. |
+| Details form | Recipient address with inline validation (valid Stellar public key, not the source wallet); allowlisted asset select (XLM and, only when explicitly configured, USDC); amount input with positive/7-decimal validation; inline server error messages for invalid recipient/asset/amount, insufficient balance, limits, fee failure and disabled payments; available balance and refresh; testnet-only and non-custodial notes. Contacts, memo and fiat estimates are not shown in this increment. |
+| Review | Dedicated review card shows recipient, asset, amount, network, review expiry, network fee, `OrbitPay AI service fee: 0.0000000 XLM`, total debit preview, server warnings (for example default spending limits applied), spending limits, and explicit `Confirm and sign in Freighter` button. Nothing is signed before confirmation. |
+| Signing and broadcast | `Confirm and sign in Freighter` opens Freighter via the official SDK `signTransaction`; during signing/submission controls are disabled with a double-click guard. Network/passphrase and signer address are checked before and after signing. Rejection or signing failure shows an inline error and calls `/reject` when appropriate; nothing is broadcast. Broadcast failure shows a pending/retry-safe state and still uses the backend verification status. |
+| Pending and result | Success is shown only after backend validation on a validated ledger. Pending state shows the transaction hash, automatic polling and a manual `Check status` action. Success shows hash, copy action, validated ledger, explorer link to `https://stellar.expert/explorer/testnet/tx/<hash>`, and `Send another payment` / `Back to overview`. Failure, expired, verification-required, unknown and rejected states show distinct guidance without claiming success. |
+| Popups and accessibility | Inline alerts are dismissible; success/warning/error events use the existing accessible popup system. Responsive layouts at 320/768/1440 have no horizontal overflow and pass axe serious/critical checks. Screenshots: `send-success-desktop-light.png`, `send-review-desktop-light.png`, `send-form-mobile-light.png`. |
+
 ## 7. Transaction History (`/transactions`)
 
 Requirement refs: PRD-049 – PRD-058A.
@@ -131,6 +153,10 @@ Requirement refs: PRD-049 – PRD-058A.
 | UI-046 | Details drawer/page: full hash, ledger, timestamp, fee, memo, source, verification state, explorer link (opens new tab with `rel="noopener noreferrer"`). |
 | UI-047 | Empty state distinguishes "No transactions yet" from "No results for these filters". |
 
+### 7.1 Phase 8 Transaction History increment (implemented 2026-12-19)
+
+The `/transactions` placeholder is replaced by an authenticated, responsive Stellar Testnet history page. Implemented: heading and description, Testnet badge, summary counts (total, sent, received, on-ledger plus pending/unverified/failed badges when present), search by hash/address/memo, All/Sent/Received direction filter, configured asset filter (XLM and allowlisted USDC only), from/to date filters, URL query sync, refresh action, 20-per-page pagination, loading skeletons, empty-history vs filtered-empty states, retryable error state, detail dialog with full hash, ledger, timestamp, fee, memo, sender/recipient, source, verification state, copy controls and Stellar Expert Testnet transaction link (new tab, `noopener noreferrer`), keyboard access and reduced-motion-safe styles. Pending, unverified and failed transactions are never labelled successful; external Horizon activity is labelled External and is not shown as OrbitPay AI verified. CSV export (UI-045) and the separate sync trigger remain deferred. The page uses the existing navy/blue/white design tokens and matches the Dashboard and Send Payment gates and responsive behaviour.
+
 ## 8. Wallet Management (`/wallet`)
 
 Requirement refs: PRD-059 – PRD-068.
@@ -144,6 +170,42 @@ Requirement refs: PRD-059 – PRD-068.
 | UI-052 | Delete contact confirmation; a contact used in past payments can be deleted without affecting history. |
 | UI-053 | Disconnect clears local wallet and session state immediately, then asks the server to revoke the session. The UI shows a brief "Signing out…" state. If the server confirms, the app says the session ended. If confirmation fails (timeout, network error, server error), the app shows the honest notice from §2.1, keeps a retry action, and never claims server confirmation. The wallet stays in Freighter. |
 | UI-054 | The page never includes fields for secret keys, recovery phrases or wallet passwords. |
+
+### 8.1 Phase 4.1 Wallet Page Redesign (implemented 2026-12-18)
+
+The `/wallet` page is redesigned as a premium fintech screen using the approved Deep Space Navy and Electric Blue palette, rounded cards, subtle borders and restrained shadows. Existing Freighter connection, Testnet verification, live XLM balance, disconnect, loading/error/disconnected states, USDC issuer gating and routes are preserved.
+
+| Area | Implemented behaviour |
+|---|---|
+| Page header | H1 `My Wallet`, short management description, connection-status badge and a `Stellar Testnet` network badge. |
+| Main balance | Navy hero card with the live XLM amount (never hardcoded), `Stellar Lumens (XLM)` label, `Live balance` indicator, `Refresh balances` action, loading status and last-updated time. |
+| Connected account | `Freighter / Varial` provider identification, `Stellar Testnet` network, complete public address with wrap on narrow screens, connection badge, `Copy address`, `View on Stellar Explorer` (Testnet account link, new tab, `noopener noreferrer`) and `Disconnect`. The wrong-network state replaces the explorer action with `Check network`, blocks balances and shows a warning. |
+| Wallet actions | Consistent icon and button styling for copy, explorer and disconnect actions; disconnect remains available in the account card. |
+| Assets | `Assets` heading with two `.wallet-balance-card` cards. XLM shows the live balance and `Live` badge. USDC shows `Not configured` and `USDC issuer not approved` while OD-005 is open; invalid issuer and missing trustline states are also explicit. No invented issuer or balance. |
+| Network and security | Phase 4.1 added two explanatory cards. Phase 5.1 removes them from the wallet page to keep it focused on connection, Testnet verification, address, sign-in status and disconnect; the wallet safety line remains in the connect dialog only. |
+| States | Disconnected, checking, connecting, unavailable, rejected, error, config error, wrong network, balance loading and balance errors use clear card/alert states with existing copy and retry actions. |
+| Responsive | No horizontal overflow at 320, 375, 768 and desktop widths. Sidebar and mobile navigation are unchanged. Wallet screenshots: `wallet-desktop-light.png`, `wallet-desktop-dark.png`, `wallet-mobile-light.png`, `wallet-mobile-dark.png` in `apps/web/e2e/screenshots/`. |
+
+### 8.2 Phase 5 Wallet Authentication UI (implemented 2026-12-18)
+
+| Area | Implemented behavior |
+|---|---|
+| Connection versus authentication | The wallet page and connect dialog keep the Phase 4.1 layout and show separate connection and sign-in indicators. Phase 5.1 simplifies this to the essential values: connection status, Stellar Testnet verification (`Verified`), public address with copy action, `Signed in` / `Not signed in`, and a clear `Disconnect` action. A connected wallet without a session shows `Sign-in required` and `Not signed in`; a verified session shows `Signed in` with session expiry hidden in a collapsed `Session details` section. Verbose success, session-security and repeated wallet-safety paragraphs are removed. |
+| Sign-in progress and failures | While restoring or signing, a compact status row shows a spinner and concise text. Rejected signatures, expired challenges, invalid signatures, rate limits, network failures, service errors and wrong-network responses show concise titles with a `Try sign-in again` or `Sign in with wallet` action. |
+| Session restore | On page refresh the client calls the refresh endpoint with credentials; a valid session restores without a new signature, and an invalid/revoked session returns to sign-in required. A restored session for a different wallet is revoked and reported. |
+| Disconnect and revocation | Disconnect clears local state, calls server logout, and disconnects Freighter. If server logout fails, the UI shows `Server session could not be confirmed as ended` with `Retry sign-out`. |
+| Account and network changes | The client watches wallet changes. An account change clears the session, revokes it on the server, shows `Wallet account changed`, and lets the user connect the new account. A network change revokes the session, shows `Testnet required` for non-Testnet wallets, and requires sign-in again after returning to Testnet. |
+| Safety | No screen asks for a private key, recovery phrase or wallet password. The single safety line remains in the connect dialog; repeated non-custodial and session-security paragraphs were removed from the wallet page in Phase 5.1. |
+
+### 8.3 Phase 5.1 Notification Popups (implemented 2026-12-18)
+
+| Area | Implemented behavior |
+|---|---|
+| Presentation | A global fixed popup viewport shows compact, rounded toasts with a colored left accent and icon for `success`, `info`, `warning` and `error`. Toasts use the approved Deep Space Navy / Electric Blue / Slate Navy / White palette through existing light and dark tokens. They do not block the page and do not remain as inline page text. |
+| Dismissal and timing | Every popup has a clear close control (`Dismiss notification`). Clicking it dismisses immediately. All variants auto-dismiss after a short variant duration (success 4 s, info 5 s, warning 6 s, error 7 s); hover and focus pause the timer. Motion is subtle and disabled under reduced motion. On mobile the viewport spans the available width with safe margins. |
+| Deduplication and events | `addToast` accepts a stable event key. The same key is ignored while visible and after dismissal, so duplicates are suppressed and dismissed notifications do not reappear for the same event. New independent events use new keys and may create new popups. Session restoration and page renders never create notifications; only actual actions or wallet change events do. |
+| Semantics and keyboard | Error and warning popups use `role="alert"`; success and info popups use `role="status"` with `aria-atomic`. The viewport is a labelled `Notifications` region. Close controls are native buttons operable with Enter or Space; Escape dismisses the focused popup. Focus is not stolen on show; when a focused popup is dismissed, focus moves to the next popup close control or returns to the previously focused page element. |
+| Event coverage | Wallet connect success, connection rejected/unavailable/error, sign-in success and sign-in failures, wallet account or network changes, disconnect success and disconnect/logout failures create appropriate notifications. Plain page reload/session restoration shows no popup. |
 
 ## 9. Security & Spending Limits (`/security`)
 
@@ -194,7 +256,7 @@ Requirement refs: PRD-092 – PRD-102.
 
 | ID | Requirement |
 |---|---|
-| UI-079 | Toasts for asynchronous results; errors stay until dismissed or resolved. |
+| UI-079 | Dismissible popup notifications for asynchronous results and wallet events, with success/info/warning/error variants, duplicate suppression and no repeat after dismissal. Inline error states stay until resolved; popups auto-dismiss and can be closed at once. |
 | UI-080 | Confirmation dialogs for destructive or security-relevant actions (delete data, change limits, disconnect, revoke sessions). |
 | UI-081 | Wallet-session expiry while using the app shows a modal to re-authenticate without losing unsaved AI drafts where possible. |
 | UI-082 | Skeletons are used for loading cards/tables. |
