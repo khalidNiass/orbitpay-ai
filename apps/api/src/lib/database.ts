@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -13,24 +14,53 @@ export interface DatabaseService {
 }
 
 // Local CA for the Supabase Session Pooler. The certificate is git-ignored and
-// is never served as a public asset. If it is absent (for example on CI), TLS
-// still uses the system CA store with full certificate and hostname verification.
+// is never served as a public asset. Render delivers the same certificate as a
+// Secret File and sets DATABASE_CA_CERT_PATH. If the variable is unset and the
+// local file is absent (for example on CI), TLS still uses the system CA store
+// with full certificate and hostname verification.
+const CA_CERTIFICATE_ENV = 'DATABASE_CA_CERT_PATH';
 const DEFAULT_CA_CERTIFICATE_PATH = fileURLToPath(
   new URL('../../certs/prod-ca-2021.crt', import.meta.url),
 );
 
-function loadCaCertificate(certificatePath: string): string | undefined {
-  try {
-    return readFileSync(certificatePath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
+export interface ResolvedCaCertificatePath {
+  readonly path: string;
+  readonly required: boolean;
 }
 
-function buildPoolConfig(databaseUrl: string, certificatePath: string): PoolConfig {
+export function resolveCaCertificatePath(
+  env: Record<string, string | undefined> = process.env,
+): ResolvedCaCertificatePath {
+  const configuredPath = env[CA_CERTIFICATE_ENV];
+  if (configuredPath !== undefined && configuredPath !== '') {
+    return { path: configuredPath, required: true };
+  }
+  return { path: DEFAULT_CA_CERTIFICATE_PATH, required: false };
+}
+
+function loadCaCertificate(certificatePath: string, required: boolean): string | undefined {
+  let pem: string;
+  try {
+    pem = readFileSync(certificatePath, 'utf8');
+  } catch (error) {
+    if (!required && (error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new Error('Database CA certificate is missing or unreadable.');
+  }
+  try {
+    new X509Certificate(pem);
+  } catch {
+    throw new Error('Database CA certificate is not a valid PEM certificate.');
+  }
+  return pem;
+}
+
+export function buildPoolConfig(
+  databaseUrl: string,
+  certificatePath: string = DEFAULT_CA_CERTIFICATE_PATH,
+  certificateRequired = false,
+): PoolConfig {
   const parsed = new URL(databaseUrl);
-  const ca = loadCaCertificate(certificatePath);
+  const ca = loadCaCertificate(certificatePath, certificateRequired);
   return {
     host: parsed.hostname,
     port: parsed.port === '' ? 5432 : Number(parsed.port),
@@ -47,9 +77,13 @@ function buildPoolConfig(databaseUrl: string, certificatePath: string): PoolConf
 
 export function createDatabaseService(
   databaseUrl: string,
-  caCertificatePath: string = DEFAULT_CA_CERTIFICATE_PATH,
+  caCertificatePath?: string,
 ): DatabaseService {
-  const adapter = new PrismaPg(buildPoolConfig(databaseUrl, caCertificatePath));
+  const resolved =
+    caCertificatePath === undefined
+      ? resolveCaCertificatePath()
+      : { path: caCertificatePath, required: true };
+  const adapter = new PrismaPg(buildPoolConfig(databaseUrl, resolved.path, resolved.required));
   const client = new PrismaClient({ adapter });
   let closed = false;
 

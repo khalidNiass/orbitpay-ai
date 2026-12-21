@@ -37,13 +37,14 @@ This guide defines deployment for the MVP on **Stellar Testnet**. Mainnet is a s
 - `api.<domain>` → Render web service (`npm run start` in api workspace, Node LTS).
 - **Same-site requirement (required):** the web app and the API must share one registrable domain, for example `app.example.com` and `api.example.com` (exact domains are OD-007). The refresh cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. With `SameSite=Strict`, browsers do not send the cookie on cross-site requests. Default Vercel hostnames (`*.vercel.app`) and Render hostnames (`*.onrender.com`) are different sites, so the refresh cookie will not be sent and sign-in refresh will fail. Do not rely on the default hostnames for production auth. Configure custom subdomains under one domain before testing login persistence.
 - Database: Supabase Postgres connection string (use pooled connection string if supported by Prisma in the chosen setup; verify in Phase 3).
+- **Database TLS certificate:** add the Supabase CA certificate (`prod-ca-2021.crt`, full PEM) as a Render **Secret File** and set the non-secret environment variable `DATABASE_CA_CERT_PATH=/etc/secrets/prod-ca-2021.crt`. Do not commit the certificate or put it in `DATABASE_URL`. Runtime connections and `prisma migrate deploy` both read this path and keep certificate and hostname verification enabled. If the configured certificate is missing, unreadable or invalid, the connection fails closed. Keep the Session Pooler port 5432 and `sslmode=require`; never set `NODE_TLS_REJECT_UNAUTHORIZED=0`, `rejectUnauthorized: false` or disable TLS. Verify that the secret file exists in the pre-deploy environment before running migrations.
 - Redis: Upstash TLS URL + token.
 - DNS records for subdomains are provisioned by the user (OD-007).
 
 ## 4. Pre-Deployment Checklist (Phase 10)
 
 1. Phase 9 approved; all tests pass.
-2. Environment variables listed (names in [04-TECHNOLOGY-STACK.md](./04-TECHNOLOGY-STACK.md) §7) set in Vercel (VITE_ public only) and Render (all secrets). Values never committed.
+2. Environment variables listed (names in [04-TECHNOLOGY-STACK.md](./04-TECHNOLOGY-STACK.md) §7) set in Vercel (VITE_ public only) and Render (all secrets). Values never committed. Render has the Supabase CA certificate as Secret File `prod-ca-2021.crt` and `DATABASE_CA_CERT_PATH=/etc/secrets/prod-ca-2021.crt`; migration and runtime TLS verification checks pass with the correct certificate and fail with a missing or wrong certificate.
 3. Supabase migrations applied to the target database; back up before running.
 4. CORS `APP_ORIGIN` set to the exact app origin(s); cookie domain/path correct.
 5. `STELLAR_NETWORK=testnet`; mainnet not configured.

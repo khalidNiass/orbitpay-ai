@@ -10,18 +10,43 @@ if (existsSync(localEnv)) loadEnvFile(localEnv);
 
 // The Prisma schema engine uses its own TLS parameter names. Require TLS
 // (`sslmode=require`), require full certificate and hostname verification
-// (`sslaccept=strict`), and trust the local Supabase CA certificate explicitly.
-const caCertificatePath = fileURLToPath(new URL('certs/prod-ca-2021.crt', import.meta.url));
+// (`sslaccept=strict`), and trust the same Supabase CA certificate as the API
+// runtime. Render delivers it as a Secret File and sets DATABASE_CA_CERT_PATH;
+// local development falls back to the git-ignored local certificate.
+const localCaCertificatePath = fileURLToPath(new URL('certs/prod-ca-2021.crt', import.meta.url));
 
-function buildCliDatabaseUrl(rawUrl: string | undefined): string | undefined {
+export interface CliCaCertificateOptions {
+  readonly path: string;
+  readonly configured: boolean;
+}
+
+export function resolveCliCaCertificateOptions(
+  env: Record<string, string | undefined> = process.env,
+): CliCaCertificateOptions {
+  const configuredPath = env['DATABASE_CA_CERT_PATH'];
+  if (configuredPath !== undefined && configuredPath !== '') {
+    return { path: configuredPath, configured: true };
+  }
+  return { path: localCaCertificatePath, configured: false };
+}
+
+export function buildCliDatabaseUrl(
+  rawUrl: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
   if (rawUrl === undefined) return undefined;
   try {
     const url = new URL(rawUrl);
     url.searchParams.set('sslmode', 'require');
     url.searchParams.set('sslaccept', 'strict');
     url.searchParams.delete('uselibpqcompat');
-    if (existsSync(caCertificatePath)) {
-      url.searchParams.set('sslcert', caCertificatePath);
+    const ca = resolveCliCaCertificateOptions(env);
+    // A configured path is always included, even when the file is missing at
+    // config evaluation time. `prisma generate` still works, while `migrate
+    // deploy` fails closed during the TLS connection instead of using the
+    // system CA store or disabling verification.
+    if (ca.configured || existsSync(ca.path)) {
+      url.searchParams.set('sslcert', ca.path);
     } else {
       url.searchParams.delete('sslcert');
     }
