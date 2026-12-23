@@ -118,7 +118,7 @@ describe('Wallet page Freighter flows', () => {
     expect(within(main).getByRole('heading', { name: 'Assets' })).toBeInTheDocument();
     expect(within(main).getByText('Testnet verification')).toBeInTheDocument();
     expect(within(main).getByText('Verified')).toBeInTheDocument();
-    expect(main).not.toHaveTextContent('OrbitPay AI verified a signed challenge');
+    expect(main).not.toHaveTextContent('Nuvora verified a signed challenge');
     expect(main).not.toHaveTextContent('This wallet is connected on Stellar Testnet.');
     expect(main).not.toHaveTextContent('Non-custodial by design');
     expect(within(main).queryByText(/42\.0000000/)).not.toBeInTheDocument();

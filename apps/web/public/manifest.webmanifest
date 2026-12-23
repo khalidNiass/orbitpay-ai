@@ -1,0 +1,23 @@
+{
+  "name": "Nuvora",
+  "short_name": "Nuvora",
+  "description": "Nuvora is an AI-powered payment assistant for Stellar. Describe, review, approve and verify payments with wallet-controlled signing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071426",
+  "theme_color": "#071426",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

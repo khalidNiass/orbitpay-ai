@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
  * Ambient "string field" behind the hero content.
  *
  * Vertical strings sit on a fixed gap. The pointer bends the strings it moves
- * past, the nearest string glows in OrbitPay blue and particles run along it.
+ * past, the nearest string glows in Nuvora blue and particles run along it.
  * The canvas never receives pointer events, so links, buttons, keyboard focus
  * and text selection work as before.
  */

@@ -407,7 +407,7 @@ test.describe('Transaction History page', () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        'This OrbitPay AI payment was independently verified on a validated Stellar Testnet ledger.',
+        'This Nuvora payment was independently verified on a validated Stellar Testnet ledger.',
       ),
     ).toBeVisible();
     await expect(dialog.getByText('Invoice 1042')).toBeVisible();

@@ -95,7 +95,7 @@ describe('API client', () => {
       ok: false,
       status: 0,
       code: 'NETWORK_ERROR',
-      message: 'Could not reach the OrbitPay AI API.',
+      message: 'Could not reach the Nuvora API.',
     });
   });
 });

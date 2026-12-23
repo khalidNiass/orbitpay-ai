@@ -20,7 +20,7 @@ export function makeChallenge(overrides: Record<string, unknown> = {}) {
     challengeId: '11111111-1111-4111-8111-111111111111',
     purpose: 'LOGIN' as const,
     message:
-      'OrbitPay AI wants you to sign in with your Stellar Testnet account.\nAddress: ' +
+      'Nuvora wants you to sign in with your Stellar Testnet account.\nAddress: ' +
       TEST_ADDRESS +
       '\nNonce: test-nonce',
     expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),

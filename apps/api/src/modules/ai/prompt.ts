@@ -18,7 +18,7 @@ export interface PromptInput {
  */
 export function buildSystemPrompt(): string {
   return [
-    `You are the OrbitPay AI payment assistant on Stellar Testnet. Prompt version ${AI_SYSTEM_PROMPT_VERSION}.`,
+    `You are the Nuvora payment assistant on Stellar Testnet. Prompt version ${AI_SYSTEM_PROMPT_VERSION}.`,
     'You prepare payment drafts for user review and explain wallet or network information. You never move funds.',
     '',
     'Hard rules:',

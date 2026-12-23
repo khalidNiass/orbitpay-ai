@@ -242,10 +242,10 @@ describe('Transactions page', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Transaction details' });
     expect(
       await within(dialog).findByText(
-        'This OrbitPay AI payment was independently verified on a validated Stellar Testnet ledger.',
+        'This Nuvora payment was independently verified on a validated Stellar Testnet ledger.',
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText('OrbitPay AI')).toBeInTheDocument();
+    expect(within(dialog).getByText('Nuvora')).toBeInTheDocument();
     expect(within(dialog).getByText('Invoice 42')).toBeInTheDocument();
     expect(within(dialog).getByText('USDC')).toBeInTheDocument();
     expect(within(dialog).getAllByText(USDC_ISSUER).length).toBeGreaterThanOrEqual(1);
@@ -272,7 +272,7 @@ describe('Transactions page', () => {
     const incomingDialog = await screen.findByRole('dialog', { name: 'Transaction details' });
     expect(
       await within(incomingDialog).findByText(
-        'External wallet activity is observed from Stellar Testnet Horizon. OrbitPay AI did not prepare or verify it.',
+        'External wallet activity is observed from Stellar Testnet Horizon. Nuvora did not prepare or verify it.',
       ),
     ).toBeInTheDocument();
     const explorer = within(incomingDialog).getByRole('link', {
@@ -701,7 +701,7 @@ describe('Transactions page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(
       await within(dialog).findByText(
-        'External wallet activity is observed from Stellar Testnet Horizon. OrbitPay AI did not prepare or verify it.',
+        'External wallet activity is observed from Stellar Testnet Horizon. Nuvora did not prepare or verify it.',
       ),
     ).toBeInTheDocument();
     expect(detailCalls).toBe(2);
@@ -725,7 +725,7 @@ describe('Transactions page', () => {
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'Transaction details' });
     await within(dialog).findByText(
-      'External wallet activity is observed from Stellar Testnet Horizon. OrbitPay AI did not prepare or verify it.',
+      'External wallet activity is observed from Stellar Testnet Horizon. Nuvora did not prepare or verify it.',
     );
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

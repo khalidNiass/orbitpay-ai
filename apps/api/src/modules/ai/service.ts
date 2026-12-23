@@ -62,7 +62,7 @@ export interface AiServiceOptions {
 const SECRET_REFUSAL_REPLY =
   "I can't process messages that contain private keys, recovery phrases, passwords, or other secrets. Please remove the secret and try again.";
 const SECRET_SAFETY_NOTICE =
-  'Never share private keys, recovery phrases, passwords or API keys. OrbitPay will never ask for them.';
+  'Never share private keys, recovery phrases, passwords or API keys. Nuvora will never ask for them.';
 const UNAVAILABLE_MESSAGE = 'The AI assistant is temporarily unavailable. Please try again later.';
 const DATABASE_UNAVAILABLE_MESSAGE =
   'Conversation history is temporarily unavailable. Please try again later.';

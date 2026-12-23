@@ -1,4 +1,4 @@
-import logoUrl from '../assets/orbitpay-mark.png';
+import logoUrl from '../assets/nuvora-mark.svg';
 import { en } from '../locales/en';
 
 interface BrandProps {

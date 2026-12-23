@@ -269,7 +269,7 @@ async function mockAuthApi(
       await json(200, {
         challengeId: '11111111-1111-4111-8111-111111111111',
         purpose: 'LOGIN',
-        message: `OrbitPay AI wants you to sign in with your Stellar Testnet account.\nAddress: ${currentAddress}\nNonce: e2e-nonce`,
+        message: `Nuvora wants you to sign in with your Stellar Testnet account.\nAddress: ${currentAddress}\nNonce: e2e-nonce`,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
       });
       return;

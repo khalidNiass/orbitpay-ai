@@ -7,7 +7,7 @@ import { App } from './App';
 import { TESTNET_NETWORK_PASSPHRASE } from './lib/stellar/network';
 
 const routes: readonly { path: string; heading: string; nav?: string }[] = [
-  { path: '/', heading: 'Payments on Stellar, intelligently simplified.' },
+  { path: '/', heading: 'Send money with AI. Stay in control.' },
   { path: '/dashboard', heading: 'Overview', nav: 'Overview' },
   { path: '/assistant', heading: 'AI Assistant', nav: 'AI Assistant' },
   { path: '/send', heading: 'Send Payment', nav: 'Send Payment' },
@@ -64,7 +64,7 @@ describe('Landing page', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Payments on Stellar, intelligently simplified.',
+        name: 'Send money with AI. Stay in control.',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('INTELLIGENT PAYMENTS ON STELLAR')).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('Landing page', () => {
       ),
     ).toBeInTheDocument();
 
-    const exploreLinks = screen.getAllByRole('link', { name: 'Explore OrbitPay AI' });
+    const exploreLinks = screen.getAllByRole('link', { name: 'Explore Nuvora' });
     expect(exploreLinks).toHaveLength(2);
     for (const link of exploreLinks) {
       expect(link).toHaveAttribute('href', '/dashboard');
@@ -147,7 +147,7 @@ describe('Landing page', () => {
     expect(dialog).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        'OrbitPay AI will never ask for your private key, recovery phrase or wallet password.',
+        'Nuvora will never ask for your private key, recovery phrase or wallet password.',
       ),
     ).toBeInTheDocument();
     expect(await within(dialog).findByText('Freighter was not found')).toBeInTheDocument();

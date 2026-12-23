@@ -11,3 +11,5 @@ apps/web/e2e/screenshots/
 playwright-report/
 test-results/
 blob-report/
+
+.vercel/

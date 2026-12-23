@@ -45,7 +45,7 @@ describe('FeeBreakdown', () => {
     render(<FeeBreakdown networkFee="0.00001 XLM" serviceFee="0 XLM (MVP)" total="10.00001 XLM" />);
 
     expect(screen.getByText('Network fee')).toBeInTheDocument();
-    expect(screen.getByText('OrbitPay AI service fee')).toBeInTheDocument();
+    expect(screen.getByText('Nuvora service fee')).toBeInTheDocument();
     expect(screen.getByText('0 XLM (MVP)')).toBeInTheDocument();
     expect(screen.getByText('Total debit estimate')).toBeInTheDocument();
   });

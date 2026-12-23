@@ -146,7 +146,7 @@ describe('Freighter adapter', () => {
   });
 
   it('signs a challenge through the official signMessage API', async () => {
-    const message = 'Sign in to OrbitPay AI';
+    const message = 'Sign in to Nuvora';
     const options = {
       address: TEST_ADDRESS,
       networkPassphrase: 'Test SDF Network ; September 2015',

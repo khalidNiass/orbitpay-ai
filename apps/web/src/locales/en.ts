@@ -1,6 +1,6 @@
 export const en = {
   brand: {
-    name: 'OrbitPay AI',
+    name: 'Nuvora',
     tagline: 'Stellar payment assistant',
   },
   nav: {
@@ -35,7 +35,7 @@ export const en = {
     copied: 'Copied',
     copyError: 'Could not copy. Select the text and copy it manually.',
     networkFee: 'Network fee',
-    serviceFee: 'OrbitPay AI service fee',
+    serviceFee: 'Nuvora service fee',
     totalDebit: 'Total debit estimate',
     theme: 'Theme',
     themeLight: 'Light',
@@ -47,7 +47,7 @@ export const en = {
     comingLater: 'Not available yet',
     testnetBadge: 'Testnet only',
     networkNotice:
-      'Stellar Testnet only. Mainnet payments are disabled. OrbitPay AI never signs or broadcasts for you.',
+      'Stellar Testnet only. Mainnet payments are disabled. Nuvora never signs or broadcasts for you.',
     networkBadge: 'TESTNET',
     networkLabel: 'Network: Stellar Testnet',
     notConnected: 'Not connected',
@@ -71,7 +71,7 @@ export const en = {
     footerDocs: 'Help and docs',
     footerLegal: 'Legal',
     footerNetwork: 'Stellar Testnet. Mainnet is not enabled.',
-    footerCopyright: 'OrbitPay AI.',
+    footerCopyright: 'Nuvora.',
     helpCentre: 'Help centre',
     faq: 'FAQ',
     privacy: 'Privacy',
@@ -90,7 +90,7 @@ export const en = {
     connectButton: 'Connect Freighter',
     connecting: 'Waiting for Freighter…',
     connectingHelp:
-      'Approve the connection request in Freighter. OrbitPay AI will not change your wallet network.',
+      'Approve the connection request in Freighter. Nuvora will not change your wallet network.',
     unavailableTitle: 'Freighter was not found',
     unavailableBody: 'Install or enable the Freighter browser extension, then check again.',
     rejectedTitle: 'Connection request rejected',
@@ -106,28 +106,28 @@ export const en = {
     connectedTitle: 'Freighter connected',
     wrongNetworkTitle: 'Wrong wallet network',
     wrongNetworkBody:
-      'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. OrbitPay AI will not change your wallet network.',
+      'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. Nuvora will not change your wallet network.',
     checkNetwork: 'Check network',
     viewWallet: 'View Wallet',
     disconnect: 'Disconnect',
     disconnecting: 'Disconnecting…',
     disconnectError:
       'Could not revoke Freighter access. Check that Freighter is unlocked and try again.',
-    safety: 'OrbitPay AI will never ask for your private key, recovery phrase or wallet password.',
+    safety: 'Nuvora will never ask for your private key, recovery phrase or wallet password.',
     close: 'Close',
   },
   landing: {
     hero: {
       eyebrow: 'INTELLIGENT PAYMENTS ON STELLAR',
-      title: 'Payments on Stellar, intelligently simplified.',
+      title: 'Send money with AI. Stay in control.',
       subtitle:
-        'OrbitPay AI is building a smarter way for individuals and businesses to manage Stellar payments. Describe what you need, review the details and stay in control of every approval.',
-      primaryCta: 'Explore OrbitPay AI',
+        'Nuvora is building a smarter way for individuals and businesses to manage Stellar payments. Describe what you need, review the details and stay in control of every approval.',
+      primaryCta: 'Explore Nuvora',
       secondaryCta: 'See how it works',
       note: 'Stellar Testnet · Mainnet not enabled',
       preview: {
         label:
-          'Illustrative OrbitPay AI payment workspace example. No wallet is connected and no payment is sent.',
+          'Illustrative Nuvora payment workspace example. No wallet is connected and no payment is sent.',
         tabs: ['Overview', 'Assistant', 'Send'],
         network: 'Testnet',
         previewBadge: 'Example',
@@ -218,7 +218,7 @@ export const en = {
       eyebrow: 'Security',
       title: 'Your wallet. Your decisions.',
       intro:
-        'OrbitPay AI is designed around user-controlled payments. Your wallet remains yours, and payment approval stays with you.',
+        'Nuvora is designed around user-controlled payments. Your wallet remains yours, and payment approval stays with you.',
       note: 'Security features are subject to implementation and verification. No independent security audit is claimed.',
       items: [
         { title: 'Non-custodial design' },
@@ -229,7 +229,7 @@ export const en = {
     finalCta: {
       title: 'A smarter payment experience starts here.',
       body: 'Manage Stellar payments with plain-language requests and wallet-controlled approval.',
-      button: 'Explore OrbitPay AI',
+      button: 'Explore Nuvora',
       secondary: 'Back to top',
     },
     footer: {
@@ -265,7 +265,7 @@ export const en = {
       configErrorBody: 'Check the Stellar Testnet configuration and try again.',
       wrongNetworkTitle: 'Testnet required',
       wrongNetworkBody:
-        'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. OrbitPay AI will not change your wallet network.',
+        'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. Nuvora will not change your wallet network.',
       checkNetwork: 'Check network',
       checkAgain: 'Check again',
       tryAgain: 'Try again',
@@ -347,7 +347,7 @@ export const en = {
       receiveCopied: 'Address copied',
       receiveExplorer: 'Open in Stellar Expert',
       receiveNote:
-        'OrbitPay AI shows your address only. A scan-to-pay QR code is not generated in this application.',
+        'Nuvora shows your address only. A scan-to-pay QR code is not generated in this application.',
       receiveClose: 'Close',
     },
     assistant: {
@@ -386,7 +386,7 @@ export const en = {
         loading: 'Loading your chat preferences…',
         loadErrorTitle: 'Chat preferences are unavailable',
         loadErrorBody:
-          'OrbitPay AI cannot confirm whether conversations are saved. Sending is paused until preferences load.',
+          'Nuvora cannot confirm whether conversations are saved. Sending is paused until preferences load.',
         retry: 'Try again',
       },
       sidebar: {
@@ -476,11 +476,11 @@ export const en = {
       },
       errors: {
         sessionExpired: 'Session expired. Sign in again to continue.',
-        listNetwork: 'Could not reach the OrbitPay AI API. Check your connection and try again.',
+        listNetwork: 'Could not reach the Nuvora API. Check your connection and try again.',
         listUnavailable: 'Conversation history is temporarily unavailable. Try again later.',
         listInvalid: 'The conversation service returned an unexpected response.',
         listBody: 'Conversations could not be loaded. Try again.',
-        historyNetwork: 'Could not reach the OrbitPay AI API. Check your connection and try again.',
+        historyNetwork: 'Could not reach the Nuvora API. Check your connection and try again.',
         historyUnavailable: 'Conversation history is temporarily unavailable. Try again later.',
         historyInvalid: 'The conversation service returned an unexpected response.',
         historyNotFound: 'Conversation was not found. It may have been deleted.',
@@ -500,7 +500,7 @@ export const en = {
         sendValidation: 'The message was rejected. Check the text and try again.',
         sendUncertain:
           'The request did not finish. The message may or may not be saved. Check your conversation history before you send it again.',
-        sendNetwork: 'Could not reach the OrbitPay AI API. Your message may not be saved.',
+        sendNetwork: 'Could not reach the Nuvora API. Your message may not be saved.',
         sendBody: 'The message was not sent. Try again.',
         deleteFailed: 'The conversation could not be deleted. Try again.',
         clearFailed: 'Conversations could not be cleared. Try again.',
@@ -532,7 +532,7 @@ export const en = {
       eyebrow: 'Stellar Testnet payment',
       gate: {
         checkingTitle: 'Checking your wallet',
-        checkingBody: 'OrbitPay AI is checking Freighter and your signed-in session.',
+        checkingBody: 'Nuvora is checking Freighter and your signed-in session.',
         connectingTitle: 'Connecting to Freighter',
         connectingBody: 'Approve the connection request in Freighter to continue.',
         connectTitle: 'Connect a verified Testnet wallet',
@@ -542,7 +542,7 @@ export const en = {
         retryButton: 'Try again',
         wrongNetworkTitle: 'Stellar Testnet required',
         wrongNetworkBody:
-          'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. OrbitPay AI will not change your wallet network.',
+          'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. Nuvora will not change your wallet network.',
         checkNetwork: 'Check network',
         unavailableTitle: 'Freighter was not found',
         unavailableBody:
@@ -556,7 +556,7 @@ export const en = {
         loading: 'Loading payment options…',
         loadErrorTitle: 'Payment options are unavailable',
         loadErrorBody:
-          'OrbitPay AI could not verify the payment configuration. No payment can be prepared until it is available.',
+          'Nuvora could not verify the payment configuration. No payment can be prepared until it is available.',
         retry: 'Try again',
         disabledTitle: 'Payments are temporarily disabled',
         disabledBody:
@@ -584,13 +584,13 @@ export const en = {
         unavailableBalance: 'Unavailable',
         balanceUnavailableTitle: 'Available balance is unavailable',
         balanceUnavailableBody:
-          'OrbitPay AI cannot show a verified balance. Refresh balances before preparing a payment.',
+          'Nuvora cannot show a verified balance. Refresh balances before preparing a payment.',
         usdcNoTrustline: 'No USDC trustline for the configured issuer.',
         usdcNotSupported: 'USDC balance is not available in this wallet session.',
-        limitNote: 'Spending limits are enforced by OrbitPay AI when you review the payment.',
+        limitNote: 'Spending limits are enforced by Nuvora when you review the payment.',
         reviewButton: 'Review payment',
         reviewing: 'Preparing review…',
-        secureNote: 'OrbitPay AI never asks for your private key or recovery phrase.',
+        secureNote: 'Nuvora never asks for your private key or recovery phrase.',
         networkLabel: 'Network',
         testnetValue: 'Stellar Testnet',
         stepsLabel: 'Payment steps',
@@ -624,7 +624,7 @@ export const en = {
         rateLimited: 'Too many payment requests. Wait a moment and try again.',
         conflict: 'This payment request conflicts with an earlier request. Start a new review.',
         invalidResponse: 'The payment service returned an incomplete response.',
-        networkError: 'Could not reach the OrbitPay AI API. No payment was prepared.',
+        networkError: 'Could not reach the Nuvora API. No payment was prepared.',
         authorizeTitle: 'Payment could not be authorized',
         signingTitle: 'Wallet approval was not completed',
         signingRejectedTitle: 'Wallet signing request rejected',
@@ -643,7 +643,7 @@ export const en = {
           'Only Stellar Testnet is allowed. Switch Freighter to Stellar Testnet before signing. Nothing was broadcast.',
         xdrMismatchTitle: 'Transaction did not match the review',
         xdrMismatchBody:
-          'OrbitPay AI rejected the wallet-signed transaction because its details did not match the reviewed payment. Nothing was broadcast.',
+          'Nuvora rejected the wallet-signed transaction because its details did not match the reviewed payment. Nothing was broadcast.',
         sessionExpiredTitle: 'Session expired',
         sessionExpiredBody: 'Sign in again with your wallet before preparing or signing a payment.',
         invalidBuildTitle: 'Could not build the transaction',
@@ -651,15 +651,15 @@ export const en = {
           'The payment details could not be converted into an unsigned transaction. Nothing was broadcast.',
         signedRegisterFailedTitle: 'Signed transaction was not accepted',
         signedRegisterFailedBody:
-          'OrbitPay AI could not accept the signed transaction. Nothing was broadcast.',
+          'Nuvora could not accept the signed transaction. Nothing was broadcast.',
         horizonConfigTitle: 'Stellar Testnet configuration is invalid',
         horizonConfigBody:
           'The official Testnet Horizon URL could not be verified. The signed transaction was not broadcast.',
         broadcastFailedTitle: 'Horizon did not accept the broadcast',
         broadcastFailedBody:
-          'No ledger confirmation was received. OrbitPay AI is still checking whether the transaction appears on Stellar Testnet.',
+          'No ledger confirmation was received. Nuvora is still checking whether the transaction appears on Stellar Testnet.',
         broadcastNetworkBody:
-          'The broadcast request did not complete. OrbitPay AI is still checking whether the transaction appears on Stellar Testnet.',
+          'The broadcast request did not complete. Nuvora is still checking whether the transaction appears on Stellar Testnet.',
         submitFailedTitle: 'Submission status could not be confirmed',
         submitFailedBody:
           'The signed transaction was registered, but the server did not return a verification result. Check the status again.',
@@ -678,17 +678,17 @@ export const en = {
         dailyLimit: 'Daily limit',
         remainingToday: 'Remaining today',
         defaultLimitWarning:
-          'Default spending limits were applied for this asset. They are enforced by OrbitPay AI.',
+          'Default spending limits were applied for this asset. They are enforced by Nuvora.',
         feeLabel: 'Network fee',
-        serviceFeeLabel: 'OrbitPay AI service fee',
+        serviceFeeLabel: 'Nuvora service fee',
         totalLabel: 'Total debit preview',
         feeNote:
-          'Fees are estimated and enforced by OrbitPay AI during authorization. Totals are not trusted from the browser.',
+          'Fees are estimated and enforced by Nuvora during authorization. Totals are not trusted from the browser.',
         editButton: 'Back to edit',
         confirmButton: 'Confirm and sign in Freighter',
         confirming: 'Waiting for Freighter approval…',
         signingNote:
-          'Approving opens Freighter. OrbitPay AI broadcasts only the wallet-signed transaction and never signs for you.',
+          'Approving opens Freighter. Nuvora broadcasts only the wallet-signed transaction and never signs for you.',
         authorizationExpired:
           'The signing window expired before a transaction was signed. Start a new payment.',
       },
@@ -699,7 +699,7 @@ export const en = {
         verifyingBody: 'Waiting for an independent validated ledger confirmation from Horizon.',
         pendingTitle: 'Verification pending',
         pendingBody:
-          'No validated ledger result is available yet. OrbitPay AI will keep checking. This is not a confirmed payment.',
+          'No validated ledger result is available yet. Nuvora will keep checking. This is not a confirmed payment.',
         requiredTitle: 'Verification still required',
         requiredBody:
           'The transaction has not appeared on a validated Stellar Testnet ledger. Check again before treating this payment as complete.',
@@ -744,7 +744,7 @@ export const en = {
     transactions: {
       title: 'Transactions',
       description:
-        'Review incoming and outgoing Stellar Testnet payments confirmed on the ledger and OrbitPay AI payment activity.',
+        'Review incoming and outgoing Stellar Testnet payments confirmed on the ledger and Nuvora payment activity.',
       statusRegionLabel: 'Transaction history status',
       testnet: 'Stellar Testnet',
       refresh: 'Refresh history',
@@ -821,7 +821,7 @@ export const en = {
         PENDING: 'Pending ledger confirmation',
         UNVERIFIED: 'Unverified — not confirmed',
       },
-      sources: { ORBITPAY_AI: 'OrbitPay AI', EXTERNAL: 'External' },
+      sources: { ORBITPAY_AI: 'Nuvora', EXTERNAL: 'External' },
       row: {
         openDetails: 'View details for transaction {hash}',
         copyHash: 'Copy transaction hash',
@@ -839,7 +839,7 @@ export const en = {
       errors: {
         title: 'Could not load transaction history',
         body: 'Stellar Testnet Horizon did not respond. Your session is still signed in. Try again.',
-        networkError: 'Could not reach the OrbitPay AI API. Check your connection and try again.',
+        networkError: 'Could not reach the Nuvora API. Check your connection and try again.',
         invalidResponse: 'The transaction service returned an unexpected response.',
         sessionExpired: 'Session expired. Sign in again to view transactions.',
       },
@@ -869,14 +869,14 @@ export const en = {
         copyHash: 'Copy transaction hash',
         copyAddress: 'Copy address',
         externalNote:
-          'External wallet activity is observed from Stellar Testnet Horizon. OrbitPay AI did not prepare or verify it.',
+          'External wallet activity is observed from Stellar Testnet Horizon. Nuvora did not prepare or verify it.',
         pendingNote:
           'This payment is signed or submitted but not yet confirmed on a validated ledger. It is not reported as successful.',
         unverifiedNote:
           'This transaction could not be verified on a validated Stellar Testnet ledger. It is not reported as successful.',
         failedNote: 'Stellar Testnet recorded this transaction as failed. No funds moved.',
         verifiedNote:
-          'This OrbitPay AI payment was independently verified on a validated Stellar Testnet ledger.',
+          'This Nuvora payment was independently verified on a validated Stellar Testnet ledger.',
         ledgerNote: 'This transaction is confirmed on the Stellar Testnet ledger.',
       },
       toasts: {
@@ -889,16 +889,16 @@ export const en = {
     },
     security: {
       title: 'Security',
-      description: 'How OrbitPay AI limits payments and protects your session on Stellar Testnet.',
+      description: 'How Nuvora limits payments and protects your session on Stellar Testnet.',
       limitsTitle: 'Spending limits',
       limitsBody:
-        'OrbitPay AI enforces a maximum amount per transaction and a daily limit for each asset on the server. Each payment is reserved against these limits before your wallet signs it, and the reservation is released if the payment fails or expires.',
+        'Nuvora enforces a maximum amount per transaction and a daily limit for each asset on the server. Each payment is reserved against these limits before your wallet signs it, and the reservation is released if the payment fails or expires.',
       limitsWhereTitle: 'Where to see your limits',
       limitsWhereBody:
         'Open Send Payment and review a payment. The review step shows the limit per transaction, the daily limit and the amount remaining today for the selected asset. Default XLM and USDC limits apply when you have not used the asset before.',
       limitsOpenSend: 'Open Send Payment',
       limitsNote:
-        'Limits apply only to payments prepared in OrbitPay AI. They cannot stop transactions you sign directly in your wallet. There is no limit editor in this application; limits are set by the server.',
+        'Limits apply only to payments prepared in Nuvora. They cannot stop transactions you sign directly in your wallet. There is no limit editor in this application; limits are set by the server.',
       sessionTitle: 'Session and approvals',
       sessionConnectTitle: 'No wallet connection',
       sessionConnectBody:
@@ -906,9 +906,9 @@ export const en = {
       sessionOpenWallet: 'Open Wallet',
       sessionBody:
         'Signing in uses a challenge signed in Freighter. The session token is held in memory only, so a page reload signs you in again with a new Freighter signature. Disconnecting, changing the wallet account or switching network ends the session.',
-      responseTitle: 'What OrbitPay AI never does',
+      responseTitle: 'What Nuvora never does',
       responseBody:
-        'OrbitPay AI never asks for your private key or recovery phrase, never signs a payment for you, and never reports a payment as successful before Horizon confirms it on a validated ledger.',
+        'Nuvora never asks for your private key or recovery phrase, never signs a payment for you, and never reports a payment as successful before Horizon confirms it on a validated ledger.',
     },
     settings: {
       title: 'Settings',
@@ -946,16 +946,16 @@ export const en = {
     },
     support: {
       title: 'Help & Support',
-      description: 'Answers to common questions about OrbitPay AI on Stellar Testnet.',
+      description: 'Answers to common questions about Nuvora on Stellar Testnet.',
       faqTitle: 'Common questions',
       faq: [
         {
-          q: 'Which network does OrbitPay AI use?',
+          q: 'Which network does Nuvora use?',
           a: 'Stellar Testnet only. Mainnet payments are disabled in this application.',
         },
         {
-          q: 'Does OrbitPay AI hold my funds or keys?',
-          a: 'No. OrbitPay AI is non-custodial. It reads your public address, prepares payments, and asks Freighter to sign. It never asks for your private key or recovery phrase.',
+          q: 'Does Nuvora hold my funds or keys?',
+          a: 'No. Nuvora is non-custodial. It reads your public address, prepares payments, and asks Freighter to sign. It never asks for your private key or recovery phrase.',
         },
         {
           q: 'Why do I sign twice?',
@@ -1015,7 +1015,7 @@ export const en = {
     connectButton: 'Connect Freighter',
     connectingTitle: 'Waiting for Freighter…',
     connectingBody:
-      'Approve the connection request in Freighter. OrbitPay AI will not switch your wallet network.',
+      'Approve the connection request in Freighter. Nuvora will not switch your wallet network.',
     unavailableTitle: 'Freighter was not found',
     unavailableBody: 'Install or enable the Freighter browser extension, then check again.',
     rejectedTitle: 'Connection request rejected',
@@ -1029,7 +1029,7 @@ export const en = {
     tryAgain: 'Try again',
     wrongNetworkTitle: 'Testnet required',
     wrongNetworkBody:
-      'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. OrbitPay AI will not change your wallet network.',
+      'Freighter is set to {network}. Switch to Stellar Testnet in Freighter. Nuvora will not change your wallet network.',
     checkNetwork: 'Check network',
     connectedBadge: 'Connected',
     wrongNetworkBadge: 'Wrong network',

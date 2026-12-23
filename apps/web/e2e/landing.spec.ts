@@ -18,7 +18,7 @@ test.describe('Landing page', () => {
       await expect(
         page.getByRole('heading', {
           level: 1,
-          name: 'Payments on Stellar, intelligently simplified.',
+          name: 'Send money with AI. Stay in control.',
         }),
       ).toBeVisible();
 
@@ -37,7 +37,7 @@ test.describe('Landing page', () => {
       await expect(page.locator('.hero-preview-ambient')).toHaveAttribute('aria-hidden', 'true');
       await expect(
         page.getByRole('img', {
-          name: /Illustrative OrbitPay AI payment workspace example/,
+          name: /Illustrative Nuvora payment workspace example/,
         }),
       ).toBeVisible();
       await expect(page.locator('#journey .journey-step')).toHaveCount(4);
@@ -51,7 +51,7 @@ test.describe('Landing page', () => {
 
       await expect(page.getByText('Stellar Testnet · Mainnet not enabled').first()).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Landing page sections' })).toHaveCount(0);
-      const exploreLinks = page.getByRole('link', { name: 'Explore OrbitPay AI' });
+      const exploreLinks = page.getByRole('link', { name: 'Explore Nuvora' });
       await expect(exploreLinks).toHaveCount(2);
       await expect(exploreLinks.first()).toHaveAttribute('href', '/dashboard');
       await expect(page.getByRole('link', { name: 'See how it works' })).toHaveAttribute(
@@ -239,7 +239,7 @@ test.describe('Landing page', () => {
       'Connect your Freighter browser extension to share your public address on Stellar Testnet.',
     );
     await expect(dialog).toContainText(
-      'OrbitPay AI will never ask for your private key, recovery phrase or wallet password.',
+      'Nuvora will never ask for your private key, recovery phrase or wallet password.',
     );
     await expect(dialog).toContainText('Freighter was not found', { timeout: 5_000 });
     await expect(page.locator('.modal__close')).toBeFocused();
@@ -300,7 +300,7 @@ test.describe('Landing page', () => {
     expect(box?.width ?? 0).toBeGreaterThan(200);
     expect(box?.height ?? 0).toBeGreaterThan(200);
 
-    const cta = page.locator('.hero').getByRole('link', { name: 'Explore OrbitPay AI' });
+    const cta = page.locator('.hero').getByRole('link', { name: 'Explore Nuvora' });
     const ctaBox = await cta.boundingBox();
     if (ctaBox === null) throw new Error('Missing hero call to action');
     const topmost = await page.evaluate(
@@ -310,7 +310,7 @@ test.describe('Landing page', () => {
       },
       { x: ctaBox.x + ctaBox.width / 2, y: ctaBox.y + ctaBox.height / 2 },
     );
-    expect(topmost).toContain('Explore OrbitPay AI');
+    expect(topmost).toContain('Explore Nuvora');
 
     const before = await canvas.evaluate((element) => element.toDataURL());
     await page.mouse.move(ctaBox.x + 40, ctaBox.y - 120);

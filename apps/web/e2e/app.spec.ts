@@ -11,7 +11,7 @@ import {
 test.describe('Application shell and routes', () => {
   test('all nine routes render with a heading and layout', async ({ page }) => {
     const routes = [
-      { path: '/', heading: 'Payments on Stellar, intelligently simplified.', app: false },
+      { path: '/', heading: 'Send money with AI. Stay in control.', app: false },
       ...appRoutes.map((route) => ({ ...route, app: true })),
     ];
 
