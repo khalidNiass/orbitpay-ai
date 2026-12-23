@@ -143,7 +143,7 @@ Freighter `signMessage` follows **SEP-53 (Sign and Verify Messages)**, as stated
 - **Input validation:** Zod at boundary; body size limit (e.g., 100 KB); reject unknown fields on sensitive endpoints; parameterized queries through Prisma.
 - **CORS:** allow only configured app origin(s); credentials only for `/api/v1/auth/*`; `Vary: Origin`.
 - **Same-site deployment rule:** the refresh cookie is `SameSite=Strict`. Deploy the web app and API under one registrable domain (for example, `app.example.com` and `api.example.com`; OD-007). Default Vercel (`*.vercel.app`) and Render (`*.onrender.com`) hostnames are different sites; the browser will not send the refresh cookie there, so sign-in refresh fails. This is checked in deployment acceptance criteria ([13-DEPLOYMENT-GUIDE.md](./13-DEPLOYMENT-GUIDE.md) §12), session tests ([12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) §3.4) and the deployment smoke check (TEST-DEP-01, §3.6).
-- **Security headers (helmet):** CSP on frontend (`default-src 'self'`; connect-src API + Horizon; frame-ancestors 'none'), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` minimal.
+- **Security headers (helmet):** CSP on frontend (`default-src 'self'`; connect-src API + Horizon; frame-ancestors 'none'), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` minimal.
 - **Request IDs** and redacted logs on every request.
 - **No stack traces** in production responses.
 
@@ -162,7 +162,7 @@ Freighter `signMessage` follows **SEP-53 (Sign and Verify Messages)**, as stated
 - **At rest:** managed by Supabase/Upstash; no sensitive secrets stored besides hashed tokens.
 - **Minimization:** collect only wallet address, user-entered preferences/contacts, conversations (opt-out), payment metadata, support content.
 - **Redaction:** log serializer with allowlisted fields; regex guards for token-like, key-like and mnemonic-like strings. Potential leaks block logging and raise an alert.
-- **Audit retention:** 1 year. Audit/security tables are append-only (no update/delete API).
+- **Audit retention:** 1 year. `AuditLog` and `SecurityEvent` rows older than one UTC year are eligible for the separate `npm run purge:audit-logs` worker. `PaymentEvent`, `TransactionRecord` and `TransactionVerification` are never deleted. Dry-run is the default; `--execute` is required for deletion. Legal-hold handling is not implemented.
 - **Deletion:** account deletion workflow as per [06-DATABASE-DESIGN.md](./06-DATABASE-DESIGN.md) §7.
 
 ## 10. Logging and Incident Response
@@ -236,3 +236,11 @@ Audit format example:
 3. Rate limits, CORS and security headers verified with integration tests.
 4. Kill switch verified to block payment preparation and authorization.
 5. Any critical issue blocks phase completion and Mainnet consideration.
+
+### Phase 9 Batch 4B security headers
+- Frontend CSP is enforced in `vercel.json` with `default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `img-src 'self'`, `font-src 'self'`, `connect-src 'self' https://orbitpay-ai-api.onrender.com https://horizon-testnet.stellar.org`, `frame-src 'none'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, and `form-action 'self'`.
+- The LandingPage inline style was removed; stagger delay now uses CSS `:nth-child` rules.
+- API CSP is `default-src 'none'; frame-ancestors 'none'`.
+- HSTS is enabled only in production with `max-age=31536000` and `includeSubDomains=false`.
+- API also sets `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- Report-only validation must be performed in a preview deployment before production enforcement because this repository cannot execute browser CSP reports.

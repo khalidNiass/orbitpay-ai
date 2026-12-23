@@ -46,6 +46,64 @@ export function makeSession(
   };
 }
 
+export function makeTransactionListResponse(items: readonly unknown[] = []) {
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    limit: 20,
+    totalPages: 1,
+    hasMore: false,
+    summary: {
+      total: items.length,
+      sent: 0,
+      received: 0,
+      successful: 0,
+      failed: 0,
+      pending: 0,
+      unverified: 0,
+      confirmed: 0,
+      orbitPay: 0,
+      external: 0,
+    },
+    supportedAssets: [{ code: 'XLM', issuer: null, assetKey: 'XLM' }],
+    excludedUnsupportedCount: 0,
+    meta: {
+      horizonFetchedAt: '2026-12-22T15:00:00.000Z',
+      windowLimit: 200,
+      windowFilled: false,
+    },
+  };
+}
+
+export function makeTransactionEntry(overrides: Record<string, unknown> = {}) {
+  return {
+    id: '22222222-2222-4222-8222-222222222222',
+    network: 'testnet' as const,
+    txHash: 'a'.repeat(64),
+    ledger: 6384853,
+    operationIndex: 0,
+    direction: 'SENT' as const,
+    source: 'ORBITPAY_AI' as const,
+    isOrbitPayAi: true,
+    orbitPayVerified: true,
+    status: 'SUCCESSFUL' as const,
+    confirmation: 'LEDGER' as const,
+    sender: TEST_ADDRESS,
+    recipient: SECOND_ADDRESS,
+    counterparty: SECOND_ADDRESS,
+    assetCode: 'XLM',
+    assetIssuer: null,
+    amount: '2.5000000',
+    feeStroops: 100,
+    feeXlm: '0.0000100',
+    memo: null,
+    createdAt: '2026-12-22T14:00:00.000Z',
+    explorerUrl: `https://stellar.expert/explorer/testnet/tx/${'a'.repeat(64)}`,
+    ...overrides,
+  };
+}
+
 export type AuthFetchPath = 'challenge' | 'verify' | 'refresh' | 'logout';
 
 export interface AuthFetchCall {
@@ -63,7 +121,13 @@ export interface AuthFetchReply {
 
 export type AuthFetchHandler = (call: AuthFetchCall) => AuthFetchReply | Promise<AuthFetchReply>;
 
-export function createAuthFetch(handlers: Partial<Record<AuthFetchPath, AuthFetchHandler>>) {
+/** Non-auth paths that a page loads, keyed by their full path. */
+export type AuthFetchRoutes = Record<string, AuthFetchHandler>;
+
+export function createAuthFetch(
+  handlers: Partial<Record<AuthFetchPath, AuthFetchHandler>>,
+  routes: AuthFetchRoutes = {},
+) {
   const calls: AuthFetchCall[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
@@ -88,8 +152,9 @@ export function createAuthFetch(handlers: Partial<Record<AuthFetchPath, AuthFetc
     };
     calls.push(call);
 
-    const key = path.replace('/api/v1/auth/', '') as AuthFetchPath;
-    const handler = handlers[key];
+    const isAuthPath = path.startsWith('/api/v1/auth/');
+    const key = isAuthPath ? (path.slice('/api/v1/auth/'.length) as AuthFetchPath) : null;
+    const handler = key !== null && isAuthPath ? handlers[key] : routes[path];
     if (handler === undefined) {
       return new Response(
         JSON.stringify({ error: { code: 'NOT_FOUND', message: 'No test route.' } }),

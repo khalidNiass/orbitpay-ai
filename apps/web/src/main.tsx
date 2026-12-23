@@ -14,6 +14,7 @@ import './styles/send-payment.css';
 import './styles/transactions.css';
 import './styles/assistant.css';
 import './styles/landing.css';
+import './styles/compact.css';
 
 initTheme();
 

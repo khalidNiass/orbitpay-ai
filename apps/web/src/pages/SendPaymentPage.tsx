@@ -43,7 +43,6 @@ import {
   StatusBadge,
 } from '../components/ui';
 import { WalletAuthPanel } from '../components/wallet/WalletAuthPanel';
-import { authBadgeCopy } from '../components/wallet/authUi';
 import { describeWalletNetwork, formatFetchedAt } from '../lib/wallet/format';
 
 const STROOPS_PER_UNIT = 10_000_000n;
@@ -268,59 +267,6 @@ function TransactionHashBlock({
   );
 }
 
-function AvailableBalanceCard({
-  assetCode,
-  available,
-  fetchedAt,
-}: {
-  readonly assetCode: string;
-  readonly available: string | null;
-  readonly fetchedAt: string | null;
-}) {
-  const page = en.pages.send;
-  return (
-    <Card title={page.form.availableLabel} className="send-side-card" headingLevel={3}>
-      <p className="send-available__value tabular">
-        {available !== null ? available : '—'}
-        <span className="send-available__unit"> {assetCode}</span>
-      </p>
-      {fetchedAt ? (
-        <p className="send-side-card__meta">
-          {en.wallet.networkVerified} ·{' '}
-          <time dateTime={fetchedAt}>{formatFetchedAt(fetchedAt)}</time>
-        </p>
-      ) : (
-        <p className="send-side-card__meta">{en.wallet.assetsDescription}</p>
-      )}
-    </Card>
-  );
-}
-
-function SideNotes({ assetCode }: { readonly assetCode: string }) {
-  const page = en.pages.send;
-  return (
-    <>
-      <Card title={page.form.networkLabel} className="send-side-card" headingLevel={3}>
-        <div className="send-side-card__row">
-          <Badge variant="info">
-            <Icon name="globe" size={14} />
-            {page.form.testnetValue}
-          </Badge>
-        </div>
-        <p className="send-side-card__meta">{page.form.limitNote}</p>
-        <p className="send-side-card__meta send-side-card__meta--secure">
-          <Icon name="lock" size={14} />
-          {page.form.secureNote}
-        </p>
-      </Card>
-      <Card title={page.review.assetLabel} className="send-side-card" headingLevel={3}>
-        <p className="send-side-card__asset">{assetCode}</p>
-        <p className="send-side-card__meta">{page.form.assetHint}</p>
-      </Card>
-    </>
-  );
-}
-
 function ResultDetails({
   intent,
   ledger,
@@ -378,12 +324,10 @@ export function SendPaymentPage() {
   const walletNetwork = useWalletStore((state) => state.walletNetwork);
   const errorCode = useWalletStore((state) => state.errorCode);
   const balanceStatus = useWalletStore((state) => state.balanceStatus);
-  const xlmBalance = useWalletStore((state) => state.xlmBalance);
+  const xlmSpendableBalance = useWalletStore((state) => state.xlmSpendableBalance);
   const usdcBalance = useWalletStore((state) => state.usdcBalance);
   const usdcStatus = useWalletStore((state) => state.usdcStatus);
-  const balancesFetchedAt = useWalletStore((state) => state.balancesFetchedAt);
   const authStatus = useWalletStore((state) => state.authStatus);
-  const authErrorCode = useWalletStore((state) => state.authErrorCode);
   const accessToken = useWalletStore((state) => state.accessToken);
   const sessionExpiresAt = useWalletStore((state) => state.sessionExpiresAt);
   const checkWallet = useWalletStore((state) => state.checkWallet);
@@ -532,10 +476,10 @@ export function SendPaymentPage() {
   );
 
   const availableBalance = useMemo(() => {
-    if (assetCode === 'XLM') return balanceStatus === 'success' ? xlmBalance : null;
+    if (assetCode === 'XLM') return balanceStatus === 'success' ? xlmSpendableBalance : null;
     if (usdcStatus === 'success') return usdcBalance;
     return null;
-  }, [assetCode, balanceStatus, xlmBalance, usdcBalance, usdcStatus]);
+  }, [assetCode, balanceStatus, xlmSpendableBalance, usdcBalance, usdcStatus]);
 
   const balanceReady = availableBalance !== null;
   const limits = prepared?.limits ?? null;
@@ -1056,7 +1000,6 @@ export function SendPaymentPage() {
     void refreshBalances();
   };
 
-  const authBadge = authBadgeCopy(authStatus, authErrorCode);
   const networkName = describeWalletNetwork(walletNetwork);
   const wrongNetworkMessage = page.gate.wrongNetworkBody.replace('{network}', networkName);
   const resultStatus = verifyResult?.status ?? null;
@@ -1199,12 +1142,7 @@ export function SendPaymentPage() {
       <div className="send-content">
         <StepIndicator stage={stage} resultStatus={null} />
         <div className="send-layout">
-          <Card
-            title={page.form.title}
-            description={page.form.description}
-            headingLevel={2}
-            className="send-card"
-          >
+          <Card title={page.form.title} headingLevel={2} className="send-card">
             {flowAlert ? (
               <Alert
                 variant={flowAlert.variant}
@@ -1234,33 +1172,20 @@ export function SendPaymentPage() {
                 required
               />
 
-              <div className="send-form__row">
-                <Select
-                  label={page.form.assetLabel}
-                  hint={
-                    selectedAsset?.code === 'USDC' && selectedAsset.issuer
-                      ? `${page.form.assetIssuerLabel}: ${selectedAsset.issuer}`
-                      : page.form.assetHint
-                  }
-                  options={assetOptions}
-                  value={assetCode}
-                  onChange={(event) => updateAssetCode(event.target.value)}
-                  error={fieldErrors.assetCode}
-                  disabled={stage === 'preparing' || assetOptions.length <= 1}
-                  required
-                />
-                <AmountInput
-                  label={page.form.amountLabel}
-                  hint={page.form.amountHint}
-                  placeholder={page.form.amountPlaceholder}
-                  asset={assetCode}
-                  value={amount}
-                  onChange={(event) => updateAmount(event.target.value)}
-                  error={fieldErrors.amount}
-                  disabled={stage === 'preparing'}
-                  required
-                />
-              </div>
+              <Select
+                label={page.form.assetLabel}
+                hint={
+                  selectedAsset?.code === 'USDC' && selectedAsset.issuer
+                    ? `${page.form.assetIssuerLabel}: ${selectedAsset.issuer}`
+                    : page.form.assetHint
+                }
+                options={assetOptions}
+                value={assetCode}
+                onChange={(event) => updateAssetCode(event.target.value)}
+                error={fieldErrors.assetCode}
+                disabled={stage === 'preparing' || assetOptions.length <= 1}
+                required
+              />
 
               {options?.usdcProblem === 'not_approved' ||
               options?.usdcProblem === 'invalid_issuer' ? (
@@ -1270,6 +1195,18 @@ export function SendPaymentPage() {
                     : page.options.usdcUnavailable}
                 </p>
               ) : null}
+
+              <AmountInput
+                label={page.form.amountLabel}
+                hint={page.form.amountHint}
+                placeholder={page.form.amountPlaceholder}
+                asset={assetCode}
+                value={amount}
+                onChange={(event) => updateAmount(event.target.value)}
+                error={fieldErrors.amount}
+                disabled={stage === 'preparing'}
+                required
+              />
 
               <div className="send-balance-row">
                 <div>
@@ -1314,18 +1251,6 @@ export function SendPaymentPage() {
               </div>
             </form>
           </Card>
-
-          <aside
-            className="send-sidebar"
-            aria-label={`${page.form.availableLabel} & ${page.form.stepsLabel}`}
-          >
-            <AvailableBalanceCard
-              assetCode={assetCode}
-              available={availableBalance}
-              fetchedAt={balancesFetchedAt}
-            />
-            <SideNotes assetCode={assetCode} />
-          </aside>
         </div>
       </div>
     );
@@ -1476,15 +1401,6 @@ export function SendPaymentPage() {
               </Button>
             </div>
           </Card>
-
-          <aside className="send-sidebar" aria-label={review.limitsLabel}>
-            <AvailableBalanceCard
-              assetCode={assetCode}
-              available={availableBalance}
-              fetchedAt={balancesFetchedAt}
-            />
-            <SideNotes assetCode={intent.assetCode} />
-          </aside>
         </div>
       </div>
     );
@@ -1789,25 +1705,14 @@ export function SendPaymentPage() {
     <div className="page-shell send-page">
       <header className="page-header send-header">
         <div className="send-header__copy">
-          <p className="send-eyebrow">{page.eyebrow}</p>
           <h1>{page.title}</h1>
           <p className="page-header__description">{page.description}</p>
         </div>
-        <div
-          className="send-header__badges"
-          role="group"
-          aria-label={en.pages.dashboard.statusRegionLabel}
-        >
+        <div className="send-header__badges" role="group" aria-label={page.form.testnetValue}>
           <Badge variant="info" className="send-network-badge">
             <Icon name="globe" size={14} />
             {page.form.testnetValue}
           </Badge>
-          {status === 'connected' ? (
-            <StatusBadge status="success">{en.wallet.connectedBadge}</StatusBadge>
-          ) : null}
-          {status === 'connected' ? (
-            <StatusBadge status={authBadge.status}>{authBadge.label}</StatusBadge>
-          ) : null}
         </div>
       </header>
       {content}

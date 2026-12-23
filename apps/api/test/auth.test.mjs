@@ -98,7 +98,7 @@ function createAuthTestApp(options = {}) {
     options.rateLimitStore === undefined ? createMemoryRateLimitStore() : options.rateLimitStore;
   const capture = createLogCapture();
   const config = getTestConfig({ APP_ORIGIN, ...(options.config ?? {}) });
-  const service = createAuthService({ config, repository, now: clock.now });
+  const service = createAuthService({ config, repository, now: clock.now, logger: capture.logger });
   const app = createApp({
     config,
     logger: capture.logger,
@@ -254,7 +254,7 @@ test('successful authentication creates one account, a seven-day session and a s
   assert.ok(Date.parse(session.expiresAt) > clock.now().getTime());
   assert.ok(Date.parse(session.expiresAt) <= Date.parse(session.sessionExpiresAt));
 
-  assert.match(cookie.line, /^orbit_refresh=[A-Za-z0-9_-]{43}; /u);
+  assert.match(cookie.line, /^orbit_refresh=rt\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}; /u);
   for (const part of [
     'HttpOnly',
     'Secure',
@@ -481,6 +481,214 @@ test('sessions expire after seven days on the server and refresh tokens rotate',
   );
 });
 
+test('reuse of a rotated refresh token revokes the session and is recorded once', async () => {
+  const { app, repository } = createAuthTestApp();
+  const key = createTestKeypair();
+  const { verify } = await authenticate(app, key);
+  const firstCookie = cookieFrom(verify);
+
+  const refreshed = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(200);
+  const activeCookie = cookieFrom(refreshed);
+  assert.match(activeCookie.pair, /^orbit_refresh=rt\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/u);
+
+  const reuse = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(401);
+  assert.equal(reuse.body.error.code, 'SESSION_REVOKED');
+  assert.match(String(reuse.headers['set-cookie']), /Max-Age=0/u);
+
+  const session = repository.sessions()[0];
+  assert.equal(session.revokedAt !== null, true);
+  assert.equal(session.revokedReason, 'REFRESH_TOKEN_REUSE');
+
+  const reuseEvents = repository.securityEvents.filter(
+    (event) => event.type === 'AUTH_REFRESH_REUSE',
+  );
+  assert.equal(reuseEvents.length, 1);
+  assert.equal(reuseEvents[0].severity, 'CRITICAL');
+  assert.deepEqual(reuseEvents[0].metadata, {
+    network: 'testnet',
+    reason: 'refresh_token_reuse',
+  });
+
+  // The currently active generation is revoked too, for refresh and for access tokens.
+  const activeRefresh = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', activeCookie.pair)
+    .expect(401);
+  assert.equal(activeRefresh.body.error.code, 'SESSION_REVOKED');
+  const accessAfterRevocation = await request(app)
+    .get('/api/v1/auth/sessions')
+    .set(bearer(refreshed.body.accessToken))
+    .expect(401);
+  assert.equal(accessAfterRevocation.body.error.code, 'SESSION_REVOKED');
+
+  // A second replay of the same old token does not create a second reuse event.
+  await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(401);
+  assert.equal(
+    repository.securityEvents.filter((event) => event.type === 'AUTH_REFRESH_REUSE').length,
+    1,
+  );
+});
+
+test('reuse of an older refresh generation revokes the session once', async () => {
+  const { app, repository } = createAuthTestApp();
+  const key = createTestKeypair();
+  const { verify } = await authenticate(app, key);
+  const firstCookie = cookieFrom(verify);
+
+  const second = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(200);
+  const secondCookie = cookieFrom(second);
+  const third = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', secondCookie.pair)
+    .expect(200);
+
+  // The oldest of three generations is two rotations behind the active token.
+  const reuse = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(401);
+  assert.equal(reuse.body.error.code, 'SESSION_REVOKED');
+  assert.equal(repository.sessions().length, 1);
+  assert.equal(repository.sessions()[0].revokedReason, 'REFRESH_TOKEN_REUSE');
+  assert.equal(
+    repository.securityEvents.filter((event) => event.type === 'AUTH_REFRESH_REUSE').length,
+    1,
+  );
+
+  const newestRefresh = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', cookieFrom(third).pair)
+    .expect(401);
+  assert.equal(newestRefresh.body.error.code, 'SESSION_REVOKED');
+});
+
+test('concurrent reuse of one refresh token succeeds once and records one event', async () => {
+  const { app, repository } = createAuthTestApp();
+  const key = createTestKeypair();
+  const { verify } = await authenticate(app, key);
+  const cookie = cookieFrom(verify);
+
+  const responses = await Promise.all([
+    request(app).post('/api/v1/auth/refresh').set('Origin', APP_ORIGIN).set('Cookie', cookie.pair),
+    request(app).post('/api/v1/auth/refresh').set('Origin', APP_ORIGIN).set('Cookie', cookie.pair),
+    request(app).post('/api/v1/auth/refresh').set('Origin', APP_ORIGIN).set('Cookie', cookie.pair),
+  ]);
+  const statuses = responses.map((response) => response.status).sort();
+  assert.deepEqual(statuses, [200, 401, 401]);
+  for (const response of responses) {
+    if (response.status === 401) assert.equal(response.body.error.code, 'SESSION_REVOKED');
+  }
+  assert.equal(
+    repository.securityEvents.filter((event) => event.type === 'AUTH_REFRESH_REUSE').length,
+    1,
+  );
+  assert.equal(repository.sessions()[0].revokedAt !== null, true);
+});
+
+test('refresh tokens and their hashes never appear in events or logs', async () => {
+  const { app, repository, capture } = createAuthTestApp();
+  const key = createTestKeypair();
+  const { verify } = await authenticate(app, key);
+  const cookie = cookieFrom(verify);
+  const rawToken = cookie.pair.slice('orbit_refresh='.length);
+
+  await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', cookie.pair)
+    .expect(200);
+  await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', cookie.pair)
+    .expect(401);
+
+  const secret = rawToken.split('.')[2];
+  const storedHash = repository.sessions()[0].refreshTokenHash;
+  const eventText = JSON.stringify(repository.securityEvents);
+  const logText = capture.text();
+  assert.equal(secret.length > 0, true);
+  assert.equal(eventText.includes(secret), false);
+  assert.equal(eventText.includes(rawToken), false);
+  assert.equal(eventText.includes(storedHash), false);
+  assert.equal(logText.includes(secret), false);
+  assert.equal(logText.includes(storedHash), false);
+});
+
+test('malformed or unknown refresh tokens are rejected without revealing a reason', async () => {
+  const { app, repository } = createAuthTestApp();
+  for (const value of ['not-a-refresh-token', 'rt.not-a-uuid.secret', 'rt.']) {
+    const response = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', APP_ORIGIN)
+      .set('Cookie', `orbit_refresh=${value}`)
+      .expect(401);
+    assert.equal(response.body.error.code, 'SESSION_REVOKED');
+    assert.match(String(response.headers['set-cookie']), /Max-Age=0/u);
+  }
+  const emptyCookie = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', 'orbit_refresh=')
+    .expect(401);
+  assert.equal(emptyCookie.body.error.code, 'UNAUTHENTICATED');
+  assert.match(String(emptyCookie.headers['set-cookie']), /Max-Age=0/u);
+  const unknownSession = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', `orbit_refresh=rt.11111111-1111-4111-8111-111111111111.${'A'.repeat(43)}`)
+    .expect(401);
+  assert.equal(unknownSession.body.error.code, 'SESSION_REVOKED');
+  assert.equal(repository.sessions().length, 0);
+});
+
+test('per-IP rate limits use the forwarded address only behind a trusted proxy', async () => {
+  const key = createTestKeypair();
+
+  // Untrusted: forwarded headers must not create new rate-limit buckets.
+  const untrusted = createAuthTestApp();
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    await issueChallenge(untrusted.app, key.address)
+      .set('X-Forwarded-For', `203.0.113.${attempt}`)
+      .expect(200);
+  }
+  const blocked = await issueChallenge(untrusted.app, key.address)
+    .set('X-Forwarded-For', '203.0.113.200')
+    .expect(429);
+  assert.equal(blocked.body.error.code, 'RATE_LIMITED');
+
+  // Trusted proxy: each forwarded client address gets its own bucket.
+  const trusted = createAuthTestApp({ config: { TRUST_PROXY: '1' } });
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    await issueChallenge(trusted.app, key.address)
+      .set('X-Forwarded-For', `198.51.100.${attempt}`)
+      .expect(200);
+  }
+  await issueChallenge(trusted.app, key.address)
+    .set('X-Forwarded-For', '198.51.100.200')
+    .expect(200);
+});
+
 test('logout revokes the session immediately and is idempotent', async () => {
   const { app, repository } = createAuthTestApp();
   const key = createTestKeypair();
@@ -637,4 +845,56 @@ test('two wallet addresses create separate accounts and sessions', async () => {
       .length,
     2,
   );
+});
+
+test('refresh-token reuse logs a redacted error and does not claim revocation when the transaction fails', async () => {
+  const baseRepository = createInMemoryAuthRepository();
+  const repository = {
+    ...baseRepository,
+    async revokeSessionForRefreshReuse() {
+      throw new Error('database transaction failed');
+    },
+  };
+  const { app, repository: repo, capture } = createAuthTestApp({ repository });
+  const key = createTestKeypair();
+  const { verify } = await authenticate(app, key);
+  const firstCookie = cookieFrom(verify);
+
+  const refreshed = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(200);
+  const activeCookie = cookieFrom(refreshed);
+
+  const reuse = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', firstCookie.pair)
+    .expect(401);
+  assert.equal(reuse.body.error.code, 'SESSION_REVOKED');
+
+  // No reuse event was recorded because the transaction failed.
+  assert.equal(
+    repo.securityEvents.filter((event) => event.type === 'AUTH_REFRESH_REUSE').length,
+    0,
+  );
+  // The session was not revoked; the active token still works.
+  assert.equal(repo.sessions()[0].revokedAt, null);
+  const activeRefresh = await request(app)
+    .post('/api/v1/auth/refresh')
+    .set('Origin', APP_ORIGIN)
+    .set('Cookie', activeCookie.pair)
+    .expect(200);
+  assert.equal(activeRefresh.status, 200);
+
+  // A redacted operational log entry was emitted; no token or hash leaked.
+  const records = capture.records();
+  const failureLog = records.find((record) =>
+    /Refresh-token reuse revocation transaction failed/i.test(String(record.msg)),
+  );
+  assert.ok(failureLog, 'expected a failure log entry');
+  const serialized = JSON.stringify(records);
+  const rawToken = firstCookie.pair.slice('orbit_refresh='.length);
+  assert.equal(serialized.includes(rawToken), false);
 });

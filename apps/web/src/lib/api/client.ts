@@ -22,8 +22,12 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 
 export function getApiBaseUrl(env: ImportMetaEnv = import.meta.env): string {
   const configured = typeof env.VITE_API_BASE_URL === 'string' ? env.VITE_API_BASE_URL.trim() : '';
-  const baseUrl = configured === '' ? 'http://localhost:4000' : configured;
-  return baseUrl.replace(/\/+$/u, '');
+  if (configured !== '') return configured.replace(/\/+$/u, '');
+  // A production build must never call a developer machine. Without a configured
+  // base URL the client stays on the deployed origin, where the API must be
+  // reachable at /api/v1.
+  if (env.PROD === true) return '';
+  return 'http://localhost:4000';
 }
 
 function parseErrorPayload(payload: unknown): { code: string; message: string } | null {

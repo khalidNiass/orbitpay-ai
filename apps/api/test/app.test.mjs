@@ -92,6 +92,7 @@ test('OpenAPI document is served only outside production', async () => {
     config: getTestConfig({
       NODE_ENV: 'production',
       APP_ORIGIN: 'https://app.example.test',
+      TRUST_PROXY: '1',
     }),
     logger: createLogCapture({ nodeEnv: 'production' }).logger,
   });
@@ -106,8 +107,9 @@ test('security headers are set and X-Powered-By is absent', async () => {
   assert.equal(response.headers['x-powered-by'], undefined);
   assert.equal(response.headers['x-content-type-options'], 'nosniff');
   assert.ok(response.headers['content-security-policy']);
-  assert.ok(response.headers['strict-transport-security']);
+  assert.equal(response.headers['strict-transport-security'], undefined);
   assert.ok(response.headers['x-frame-options']);
+  assert.equal(response.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
 });
 
 test('request IDs are generated when absent and differ between requests', async () => {
@@ -230,7 +232,11 @@ test('full production HTTP pipeline suppresses error stacks, internal paths and 
   const rawMessage = 'production-raw-error-message-marker';
   const internalCaller = 'internal-production-caller-marker';
   const app = createApp({
-    config: getTestConfig({ NODE_ENV: 'production', APP_ORIGIN: 'https://app.example.test' }),
+    config: getTestConfig({
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://app.example.test',
+      TRUST_PROXY: '1',
+    }),
     logger: capture.logger,
     configureRoutes(app) {
       app.get('/api/v1/audit-error-test', () => {
@@ -354,4 +360,55 @@ test('proxy trust is off by default and can be set explicitly', () => {
     trustProxy: 1,
   });
   assert.equal(proxied.get('trust proxy'), 1);
+});
+
+test('client IP resolution follows the configured proxy hop count', async () => {
+  const addIpRoute = (app) => {
+    app.get('/client-ip', (req, res) => {
+      res.json({ ip: req.ip });
+    });
+  };
+
+  const untrusted = createApp({
+    config: getTestConfig(),
+    logger: createLogCapture().logger,
+    configureRoutes: addIpRoute,
+  });
+  const spoofed = await request(untrusted)
+    .get('/client-ip')
+    .set('X-Forwarded-For', '203.0.113.7')
+    .expect(200);
+  assert.notEqual(spoofed.body.ip, '203.0.113.7');
+
+  const trusted = createApp({
+    config: getTestConfig({ TRUST_PROXY: '1' }),
+    logger: createLogCapture().logger,
+    configureRoutes: addIpRoute,
+  });
+  const forwarded = await request(trusted)
+    .get('/client-ip')
+    .set('X-Forwarded-For', '203.0.113.7')
+    .expect(200);
+  assert.equal(forwarded.body.ip, '203.0.113.7');
+
+  const twoHops = await request(trusted)
+    .get('/client-ip')
+    .set('X-Forwarded-For', '203.0.113.7, 198.51.100.4')
+    .expect(200);
+  assert.equal(twoHops.body.ip, '198.51.100.4');
+});
+
+test('production enables HSTS and API CSP', async () => {
+  const capture = createLogCapture({ nodeEnv: 'production' });
+  const app = createApp({
+    config: getTestConfig({
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://app.example.test',
+      TRUST_PROXY: '1',
+    }),
+    logger: capture.logger,
+  });
+  const response = await request(app).get('/api/v1/health').expect(200);
+  assert.match(response.headers['strict-transport-security'], /max-age=31536000/u);
+  assert.match(response.headers['content-security-policy'], /default-src 'none'/u);
 });

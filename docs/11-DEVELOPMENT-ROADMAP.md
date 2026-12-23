@@ -306,6 +306,10 @@ This approved increment implements only the stateless AI core: optional AI envir
 
 Stage 4 verified the AI Assistant across configuration, mocked API/security tests, frontend unit and Playwright tests, and gated live Gemini plus Supabase smoke tests. Detailed evidence is in [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) §3.3A and [09-AI-ASSISTANT-SPECIFICATION.md](./09-AI-ASSISTANT-SPECIFICATION.md) §16. Stage 4 AI acceptance: PASS; verdict: READY for Stage 4 AI scope. No application source, schema, migration, environment variable, dependency, Git state, deployment or Mainnet setting was changed. Deferred items remain listed in the Stage 4 record: `/send` prefill and `draftToken`, contact lookup, conversation rename, `/ai/suggested-prompts` endpoint, real Freighter signing, real Testnet payment evidence and coverage threshold enforcement for the wider Phase 9 scope.
 
+### 9.0.2 Phase 9 Batch 5B.2 retention preflight record (2026-12-22)
+
+The audit-log retention harness ran its read-only preflight against the shared development database. The target schema `orbitpay_retention_test_20261222` does not exist yet, the role can create schemas, and `public` holds 0 audit rows. No schema, migration, insert, update, delete, worker run or cleanup was performed. The remaining retention steps need separate approval. Local verification of this increment is recorded in [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) §9.5 and §10, and the overall launch status in [17-LAUNCH-READINESS-REPORT.md](./17-LAUNCH-READINESS-REPORT.md).
+
 **Objectives:** Complete automated test coverage, critical security checks, Testnet end-to-end journeys, remediation and final review.
 
 **Prerequisites:** Phase 8 approved.

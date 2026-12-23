@@ -9,6 +9,9 @@ lerna-debug.log*
 # Prisma generated client (recreated by prisma generate)
 apps/api/src/generated/
 
+# Local state for the isolated retention verification (test-only)
+apps/api/test/retention/.state.json
+
 # Local TLS CA certificate for the database connection (not committed)
 apps/api/certs/
 

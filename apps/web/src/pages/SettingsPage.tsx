@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Card, Icon, SegmentedControl, Select } from '../components/ui';
+import { Alert, Button, Card, SegmentedControl } from '../components/ui';
 import { en } from '../locales/en';
 import { getUserPreferences, updateUserPreferences } from '../lib/preferences/api';
 import type { UserPreferences } from '../lib/preferences/api';
@@ -45,12 +45,6 @@ export function SettingsPage() {
   const [updateError, setUpdateError] = useState('');
 
   const requestRef = useRef(0);
-
-  const languageOptions = page.languageOptions.map((option) => ({
-    value: option.value,
-    label: option.available ? option.label : `${option.label} (${en.common.comingLater})`,
-    disabled: !option.available,
-  }));
 
   const canLoad =
     walletStatus === 'connected' && authStatus === 'authenticated' && accessToken !== null;
@@ -156,7 +150,6 @@ export function SettingsPage() {
         walletStatus === 'idle' ||
         walletStatus === 'checking' ||
         walletStatus === 'connecting' ||
-        authStatus === 'idle' ||
         authStatus === 'restoring' ||
         authStatus === 'authenticating';
       if (checking) {
@@ -276,21 +269,13 @@ export function SettingsPage() {
         </Card>
 
         <Card title={page.languageTitle} headingLevel={2}>
-          <Select
-            label={page.languageFieldLabel}
-            value="en"
-            options={languageOptions}
-            onChange={() => undefined}
-            hint={page.languageNote}
-          />
-        </Card>
-
-        <Card title={page.currencyTitle} headingLevel={2}>
-          <p className="settings-note">{page.currencyNote}</p>
-        </Card>
-
-        <Card title={page.notificationTitle} headingLevel={2}>
-          <p className="settings-note">{page.notificationNote}</p>
+          <dl className="settings-static">
+            <div>
+              <dt>{page.languageCurrentLabel}</dt>
+              <dd>{page.languageCurrent}</dd>
+            </div>
+          </dl>
+          <p className="settings-note">{page.languageNote}</p>
         </Card>
 
         <Card
@@ -300,17 +285,6 @@ export function SettingsPage() {
           className="settings-grid__wide"
         >
           {renderConversationSettings()}
-        </Card>
-
-        <Card title={page.plannedTitle} headingLevel={2} className="settings-grid__wide">
-          <ul className="check-list">
-            {page.planned.map((item) => (
-              <li key={item}>
-                <Icon name="clock" size={17} />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
         </Card>
       </div>
     </div>

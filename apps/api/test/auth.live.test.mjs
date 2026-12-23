@@ -121,7 +121,7 @@ test(
       const session = verifyRes.body;
       userId = session.user.id;
       const cookie = cookiePair(verifyRes);
-      assert.match(cookie, /^orbit_refresh=[A-Za-z0-9_-]{43}$/u);
+      assert.match(cookie, /^orbit_refresh=rt\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/u);
       assert.equal(session.user.walletAddress, key.address);
       assert.equal(session.user.network, 'testnet');
 

@@ -42,6 +42,7 @@ export interface CreateAppOptions {
   readonly transactions?: {
     readonly service: TransactionsService;
     readonly authService: AuthService;
+    readonly rateLimitStore: RateLimitStore | null;
   };
   readonly ai?: {
     readonly service: AiService;
@@ -54,6 +55,7 @@ export interface CreateAppOptions {
   readonly users?: {
     readonly service: UserPreferencesService;
     readonly authService: AuthService;
+    readonly rateLimitStore: RateLimitStore | null;
   };
   readonly configureRoutes?: (app: Express) => void;
 }
@@ -61,7 +63,7 @@ export interface CreateAppOptions {
 export function createApp({
   config,
   logger = createLogger({ level: config.logLevel, nodeEnv: config.nodeEnv }),
-  trustProxy = false,
+  trustProxy: trustProxyOverride,
   readiness = failClosedReadiness,
   auth,
   payments,
@@ -72,14 +74,35 @@ export function createApp({
 }: CreateAppOptions): Express {
   const app = express();
 
+  const trustProxy = trustProxyOverride === undefined ? config.trustProxy : trustProxyOverride;
+
   app.disable('x-powered-by');
-  // Keep proxy trust explicit and off by default. Production deployment must set
-  // the intended Render proxy hop count instead of trusting all proxies.
+  // Proxy trust is always explicit: a validated hop count (or false). Express is
+  // never allowed to trust all proxies, because a client could then spoof
+  // X-Forwarded-For and bypass per-IP rate limits.
   app.set('trust proxy', trustProxy);
 
   app.use(requestIdMiddleware);
   app.use(createHttpLogger(logger, config.nodeEnv));
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'no-referrer' },
+      hsts:
+        config.nodeEnv === 'production' ? { maxAge: 31536000, includeSubDomains: false } : false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.use(createCorsMiddleware(config.appOrigin));
   app.use(express.json({ limit: '100kb', strict: true, type: 'application/json' }));
 
@@ -110,6 +133,7 @@ export function createApp({
       createTransactionsRouter({
         service: transactions.service,
         authService: transactions.authService,
+        rateLimitStore: transactions.rateLimitStore,
       }),
     );
   }
@@ -134,6 +158,7 @@ export function createApp({
       createUsersRouter({
         service: users.service,
         authService: users.authService,
+        rateLimitStore: users.rateLimitStore,
       }),
     );
   }

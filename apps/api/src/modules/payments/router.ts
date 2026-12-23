@@ -18,7 +18,7 @@ const prepareSchema = z
     recipient: z.string().min(1).max(128),
     assetCode: z.string().min(1).max(10),
     amount: z.string().max(32),
-    source: z.literal('MANUAL').optional(),
+    source: z.enum(['MANUAL', 'AI', 'PREFILLED']).optional(),
     idempotencyKey: z.string().min(1).max(64).optional(),
   })
   .strict();
@@ -79,7 +79,12 @@ export function createPaymentsRouter(options: PaymentsRouterOptions): Router {
     const idempotencyKey = headerKey ?? body.idempotencyKey;
     const result = await service.prepareIntent(
       session,
-      { recipient: body.recipient, assetCode: body.assetCode, amount: body.amount },
+      {
+        recipient: body.recipient,
+        assetCode: body.assetCode,
+        amount: body.amount,
+        source: body.source,
+      },
       idempotencyKey,
       context(req),
     );

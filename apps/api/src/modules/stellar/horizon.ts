@@ -17,10 +17,14 @@ export interface HorizonBalanceLine {
   readonly assetCode: string | undefined;
   readonly assetIssuer: string | undefined;
   readonly balance: string;
+  readonly sellingLiabilities: string | null;
 }
 
 export interface HorizonAccount {
   readonly sequence: string;
+  readonly subentryCount: number | null;
+  readonly numSponsoring: number | null;
+  readonly numSponsored: number | null;
   readonly balances: readonly HorizonBalanceLine[];
 }
 
@@ -44,6 +48,7 @@ export interface HorizonAccountTransaction extends HorizonTransaction {
 export interface HorizonClient {
   loadAccount(address: string): Promise<HorizonAccount | null>;
   getBaseFeeStroops(): Promise<number>;
+  getBaseReserveStroops(): Promise<number>;
   getLatestLedger(): Promise<number>;
   getTransaction(hash: string): Promise<HorizonTransaction | null>;
   getTransactionRecord(hash: string): Promise<HorizonAccountTransaction | null>;
@@ -119,6 +124,9 @@ export function createHorizonClient(
         const account = await withTimeout(getServer().loadAccount(address), timeoutMs);
         return {
           sequence: String(account.sequence),
+          subentryCount: typeof account.subentry_count === 'number' ? account.subentry_count : null,
+          numSponsoring: typeof account.num_sponsoring === 'number' ? account.num_sponsoring : null,
+          numSponsored: typeof account.num_sponsored === 'number' ? account.num_sponsored : null,
           balances: account.balances.map((line) => ({
             assetType: line.asset_type,
             assetCode:
@@ -130,6 +138,10 @@ export function createHorizonClient(
                 ? line.asset_issuer
                 : undefined,
             balance: String(line.balance),
+            sellingLiabilities:
+              'selling_liabilities' in line && typeof line.selling_liabilities === 'string'
+                ? line.selling_liabilities
+                : null,
           })),
         };
       } catch (error) {
@@ -141,6 +153,24 @@ export function createHorizonClient(
     async getBaseFeeStroops(): Promise<number> {
       const fee = await withTimeout(getServer().fetchBaseFee(), timeoutMs);
       return Number(fee);
+    },
+
+    async getBaseReserveStroops(): Promise<number> {
+      const response = await withTimeout(
+        getServer().ledgers().order('desc').limit(1).call(),
+        timeoutMs,
+      );
+      const latest = response.records[0];
+      if (latest === undefined) throw new Error('horizon_ledger_unavailable');
+      const baseReserve = latest.base_reserve_in_stroops;
+      if (
+        typeof baseReserve !== 'number' ||
+        !Number.isSafeInteger(baseReserve) ||
+        baseReserve <= 0
+      ) {
+        throw new Error('horizon_base_reserve_invalid');
+      }
+      return baseReserve;
     },
 
     async getLatestLedger(): Promise<number> {

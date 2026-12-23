@@ -5,6 +5,7 @@ import type { AiResult, MissingField, PaymentCard } from '../../lib/ai/api';
 import type { AssistantDisplayMessage } from '../../lib/ai/assistant';
 import { formatFetchedAt } from '../../lib/wallet/format';
 import { Alert, Badge, Icon } from '../ui';
+import { AssistantPaymentCard } from './AssistantPaymentCard';
 
 const copy = en.pages.assistant.cards;
 
@@ -189,6 +190,9 @@ function ResultContent({ result }: { readonly result: AiResult }) {
     );
   }
 
+  if (result.draft.missingFields.length === 0) {
+    return <AssistantPaymentCard draft={result.draft} />;
+  }
   return <PaymentDraftCard draft={result.draft} />;
 }
 

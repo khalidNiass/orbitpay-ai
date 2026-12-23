@@ -75,7 +75,7 @@ function createConversationTestApp(options = {}) {
     config,
     logger: capture.logger,
     auth: { service: authService, rateLimitStore },
-    users: { service: preferencesService, authService },
+    users: { service: preferencesService, authService, rateLimitStore },
     ai: {
       service: DUMMY_AI_SERVICE,
       authService,

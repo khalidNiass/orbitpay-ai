@@ -34,6 +34,7 @@ function main(): void {
   const authService = createAuthService({
     config,
     repository: createPrismaAuthRepository(database.client),
+    logger,
   });
   const horizon = createHorizonClient();
   const paymentRepository = createPrismaPaymentRepository(database.client);
@@ -67,6 +68,7 @@ function main(): void {
   const app = createApp({
     config,
     logger,
+    trustProxy: config.trustProxy,
     readiness: {
       checkDatabase: () => database.check(),
       checkRedis: () => redis.check(),
@@ -83,6 +85,7 @@ function main(): void {
     transactions: {
       service: transactionsService,
       authService,
+      rateLimitStore,
     },
     ai: {
       service: aiService,
@@ -93,6 +96,7 @@ function main(): void {
     users: {
       service: userPreferencesService,
       authService,
+      rateLimitStore,
     },
   });
 

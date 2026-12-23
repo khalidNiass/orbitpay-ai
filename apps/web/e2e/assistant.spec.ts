@@ -181,7 +181,7 @@ async function mockApi(page: Page, options: MockOptions = {}) {
   let items = [...(options.conversations ?? [])];
   const messageLog: Record<string, unknown>[] = [];
 
-  await page.route('http://localhost:4000/api/v1/**', async (route) => {
+  await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const origin = request.headers()['origin'] ?? 'http://127.0.0.1:4173';
     const corsHeaders = {
@@ -294,10 +294,26 @@ async function mockApi(page: Page, options: MockOptions = {}) {
   });
 
   await page.route('https://horizon-testnet.stellar.org/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const body =
+      pathname === '/ledgers'
+        ? { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] } }
+        : {
+            subentry_count: 0,
+            num_sponsoring: 0,
+            num_sponsored: 0,
+            balances: [
+              {
+                asset_type: 'native',
+                balance: '100.0000000',
+                selling_liabilities: '0.0000000',
+              },
+            ],
+          };
     await route.fulfill({
       status: 200,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ balances: [{ asset_type: 'native', balance: '100.0000000' }] }),
+      body: JSON.stringify(body),
     });
   });
 
@@ -330,14 +346,9 @@ test.describe('AI Assistant page', () => {
     await expect(page.getByText('I prepared a payment draft for your review.')).toBeVisible();
     await expect(page.getByText('AI — verify before paying').first()).toBeVisible();
 
-    const draftToggle = page.getByRole('button', { name: /Payment draft/ });
-    await draftToggle.click();
     await expect(page.getByText('Invoice 42')).toBeVisible();
     await expect(page.getByText('Default limits apply.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Review payment' })).toHaveAttribute(
-      'href',
-      '/send',
-    );
+    await expect(page.getByRole('button', { name: 'Confirm and sign in Freighter' })).toBeVisible();
     expect(api.calls.some((call) => call.path.startsWith('/api/v1/payments'))).toBe(false);
     expect(
       await page.evaluate(() =>

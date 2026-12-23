@@ -106,7 +106,10 @@ beforeEach(() => {
   mockedGetAddress.mockResolvedValue({ address: TEST_ADDRESS });
   mockedGetNetwork.mockResolvedValue(TESTNET);
   vi.spyOn(Horizon.Server.prototype, 'loadAccount').mockResolvedValue({
-    balances: [{ asset_type: 'native', balance: '100.0000000' }],
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: [{ asset_type: 'native', balance: '100.0000000', selling_liabilities: '0.0000000' }],
   } as never);
 });
 

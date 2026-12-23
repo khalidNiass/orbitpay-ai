@@ -47,10 +47,10 @@ This document defines the plan, required evidence and honesty rules for submitti
 | 9 | Screenshot: Freighter approval prompt (if permitted) | User/device | Pending |
 | 10 | Real Testnet transaction hashes: verified success; failure/rejection where available | Stellar explorer + verification record | Pending |
 | 11 | Transaction History with OrbitPay AI and external entries | App | Pending |
-| 12 | Automated test report (unit, API, E2E, security) with commands and results | CI | Pending |
-| 13 | Coverage report for critical backend modules | CI | Pending |
+| 12 | Automated test report (unit, API, E2E, security) with commands and results | Local run 2026-12-22 (CI link pending) | Available locally: API 245 passed, web 215 passed, browser 47 passed, security 61 passed. See [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) §10 |
+| 13 | Coverage report for critical backend modules | Local run 2026-12-22 | Available: API 97.35% lines / 91.19% branches; frontend 82.95% lines |
 | 14 | Demo video or script (2–3 min): connect → AI request → review → Freighter → verification → history | Screen recording | Pending |
-| 15 | Known limitations list | Phase 9 report | Pending |
+| 15 | Known limitations list | Phase 9 report | Available: §7 below and [17-LAUNCH-READINESS-REPORT.md](./17-LAUNCH-READINESS-REPORT.md) |
 
 ## 5. Demo Script (planned)
 
@@ -62,7 +62,7 @@ This document defines the plan, required evidence and honesty rules for submitti
 6. Approve in Freighter; show signed transaction sent.
 7. Show "Pending verification" then "Successful" with the real hash and explorer link.
 8. Open the explorer link to show the real transaction.
-9. Transaction History: show the OrbitPay AI entry next to an external transaction; apply a filter and export CSV.
+9. Transaction History: show the OrbitPay AI entry next to an external transaction and apply a filter. CSV export is not implemented, so do not show it.
 10. Security page: limits and security log.
 11. Mention privacy: AI conversation saving toggle; support never asks for secrets.
 12. Close with security model summary and honest limitations.
@@ -101,6 +101,13 @@ This document defines the plan, required evidence and honesty rules for submitti
 - [ ] Mainnet not enabled.
 - [ ] Owner approval to publish/submit (explicit).
 
-## 9. Current Status
+## 9. Current Status (2026-12-22)
 
-Documentation only. No application, deployment, submission or public claim exists yet.
+The application exists and runs locally, and the API is deployed on Render. The frontend deployment URL is not recorded in this repository, so the live app link is still an owner input.
+
+- Implemented and tested locally: Phases 1–9 through the audit-log retention work, including the AI Assistant, conversation saving, Settings preferences, transaction history and the retention worker with its isolated verification harness.
+- Evidence that is real today: the local test, coverage, lint, typecheck, build and OpenAPI results in [12-TESTING-AND-QA.md](./12-TESTING-AND-QA.md) §10; the API health and readiness responses from the Render deployment; Horizon Testnet reachability.
+- Evidence that is still missing: a live application URL, real Testnet transaction hashes, Freighter screenshots, a demo video, a CI run link for this work and a clean `npm audit`.
+- No submission, publication or public claim has been made.
+
+See [17-LAUNCH-READINESS-REPORT.md](./17-LAUNCH-READINESS-REPORT.md) for the GO/NO-GO decision and the owner action list.

@@ -71,7 +71,7 @@ function createMemoryRateLimitStore() {
 
 function createFakeHorizon() {
   const accounts = new Map();
-  const state = { baseFee: 100, latestLedger: 1234 };
+  const state = { baseFee: 100, baseReserve: 5_000_000, latestLedger: 1234 };
   return {
     accounts,
     state,
@@ -80,6 +80,9 @@ function createFakeHorizon() {
     },
     async getBaseFeeStroops() {
       return state.baseFee;
+    },
+    async getBaseReserveStroops() {
+      return state.baseReserve;
     },
     async getLatestLedger() {
       return state.latestLedger;

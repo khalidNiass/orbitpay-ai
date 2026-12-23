@@ -819,3 +819,11 @@
     width: 100%;
   }
 }
+
+.wallet-hero-card__note {
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--color-white);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+  opacity: 0.78;
+}

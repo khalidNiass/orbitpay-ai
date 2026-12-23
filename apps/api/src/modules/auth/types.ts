@@ -102,6 +102,12 @@ export interface AuthRepository {
     now: Date,
   ): Promise<AuthSessionRecord | null>;
   revokeSessionById(sessionId: string, reason: string, now: Date): Promise<boolean>;
+  /**
+   * Atomically revokes a session for refresh-token reuse and records the reuse
+   * event. Returns true only for the single caller that performed the revocation,
+   * so concurrent reuse reports the event exactly once.
+   */
+  revokeSessionForRefreshReuse(sessionId: string, event: SecurityEventInput): Promise<boolean>;
   touchSession(sessionId: string, now: Date): Promise<void>;
   findSessionAccountById(sessionId: string): Promise<AuthSessionAccount | null>;
   listActiveSessions(userId: string, now: Date): Promise<readonly AuthSessionRecord[]>;

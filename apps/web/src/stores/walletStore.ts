@@ -64,6 +64,7 @@ export interface WalletState {
   readonly errorCode: WalletErrorCode | null;
   readonly balanceStatus: BalanceStatus;
   readonly xlmBalance: string | null;
+  readonly xlmSpendableBalance: string | null;
   readonly usdcBalance: string | null;
   readonly usdcStatus: UsdcBalanceStatus;
   readonly balancesFetchedAt: string | null;
@@ -98,6 +99,7 @@ const EMPTY_ACCOUNT = {
   walletNetwork: null,
   balanceStatus: 'idle' as BalanceStatus,
   xlmBalance: null,
+  xlmSpendableBalance: null,
   usdcBalance: null,
   usdcStatus: 'not_checked' as UsdcBalanceStatus,
   balancesFetchedAt: null,
@@ -235,6 +237,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
     set({
       balanceStatus: 'loading',
       xlmBalance: null,
+      xlmSpendableBalance: null,
       usdcBalance: null,
       usdcStatus: 'not_checked',
       balancesFetchedAt: null,
@@ -248,6 +251,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
       set({
         balanceStatus: 'error',
         xlmBalance: null,
+        xlmSpendableBalance: null,
         usdcBalance: null,
         usdcStatus: 'not_checked',
         balancesFetchedAt: null,
@@ -259,6 +263,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
     set({
       balanceStatus: 'success',
       xlmBalance: result.snapshot.xlmBalance,
+      xlmSpendableBalance: result.snapshot.xlmSpendableBalance,
       usdcBalance: result.snapshot.usdc.status === 'success' ? result.snapshot.usdc.balance : null,
       usdcStatus: result.snapshot.usdc.status,
       balancesFetchedAt: result.snapshot.fetchedAt,
@@ -833,6 +838,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
       set({
         balanceStatus: 'loading',
         xlmBalance: null,
+        xlmSpendableBalance: null,
         usdcBalance: null,
         usdcStatus: 'not_checked',
         balancesFetchedAt: null,
@@ -848,6 +854,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
           balanceStatus: 'error',
           balanceErrorCode: 'network_unavailable',
           xlmBalance: null,
+          xlmSpendableBalance: null,
           usdcBalance: null,
           usdcStatus: 'not_checked',
           balancesFetchedAt: null,

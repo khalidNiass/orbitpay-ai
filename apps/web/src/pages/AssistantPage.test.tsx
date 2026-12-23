@@ -314,7 +314,10 @@ beforeEach(() => {
   mockedGetAddress.mockResolvedValue({ address: TEST_ADDRESS });
   mockedGetNetwork.mockResolvedValue(TESTNET);
   vi.spyOn(Horizon.Server.prototype, 'loadAccount').mockResolvedValue({
-    balances: [{ asset_type: 'native', balance: '100.0000000' }],
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: [{ asset_type: 'native', balance: '100.0000000', selling_liabilities: '0.0000000' }],
   } as never);
 });
 
@@ -339,7 +342,7 @@ describe('AI Assistant page', () => {
     });
     const main = renderAssistantPage();
 
-    expect(await within(main).findByText('Start a conversation')).toBeInTheDocument();
+    expect(await within(main).findByText('What would you like to do?')).toBeInTheDocument();
     expect(
       within(main).queryByText('Saving is off. This chat is not stored.'),
     ).not.toBeInTheDocument();
@@ -371,16 +374,11 @@ describe('AI Assistant page', () => {
     expect(secondSend?.body).toEqual({ message: 'Send 10 XLM', conversationId: CONVERSATION_A });
     expect(secondSend?.body).not.toHaveProperty('ephemeralHistory');
 
-    const draftToggle = within(main).getByRole('button', { name: /Payment draft/ });
-    expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(draftToggle);
-    expect(draftToggle).toHaveAttribute('aria-expanded', 'true');
     expect(within(main).getByText('Invoice 42')).toBeInTheDocument();
     expect(within(main).getByText('Default limits apply.')).toBeInTheDocument();
-    expect(within(main).getByRole('link', { name: 'Review payment' })).toHaveAttribute(
-      'href',
-      '/send',
-    );
+    expect(
+      within(main).getByRole('button', { name: 'Confirm and sign in Freighter' }),
+    ).toBeInTheDocument();
     expect(api.calls.some((call) => call.path.startsWith('/api/v1/payments'))).toBe(false);
     expect(mockedSignTransaction).not.toHaveBeenCalled();
   });
@@ -600,7 +598,7 @@ describe('AI Assistant page', () => {
     expect(await within(main).findByText('Earlier answer')).toBeInTheDocument();
 
     fireEvent.click(within(main).getAllByRole('button', { name: 'New chat' })[0]!);
-    expect(await within(main).findByText('Start a conversation')).toBeInTheDocument();
+    expect(await within(main).findByText('What would you like to do?')).toBeInTheDocument();
     expect(within(main).queryByText('Earlier answer')).not.toBeInTheDocument();
 
     const textarea = within(main).getByLabelText('Message');

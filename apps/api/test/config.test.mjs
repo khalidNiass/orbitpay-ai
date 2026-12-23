@@ -142,8 +142,74 @@ test('APP_ORIGIN must be an exact origin and HTTPS in production', () => {
     ...TEST_ENV,
     NODE_ENV: 'production',
     APP_ORIGIN: 'https://app.example.test',
+    TRUST_PROXY: '1',
   });
   assert.equal(productionHttps.ok, true);
+});
+
+test('TRUST_PROXY accepts only an explicit hop count and fails closed in production', () => {
+  const development = parseConfig({ ...TEST_ENV, NODE_ENV: 'development' });
+  assert.equal(development.ok, true);
+  if (development.ok) assert.equal(development.config.trustProxy, false);
+
+  for (const value of ['false', '']) {
+    const parsed = parseConfig({ ...TEST_ENV, TRUST_PROXY: value });
+    assert.equal(parsed.ok, true, `TRUST_PROXY should accept ${value} outside production`);
+    if (parsed.ok) assert.equal(parsed.config.trustProxy, false);
+  }
+
+  for (const value of ['1', '2', '10']) {
+    const parsed = parseConfig({ ...TEST_ENV, TRUST_PROXY: value });
+    assert.equal(parsed.ok, true, `TRUST_PROXY should accept ${value}`);
+    if (parsed.ok) assert.equal(parsed.config.trustProxy, Number(value));
+  }
+
+  for (const value of ['true', '0', '-1', '1.5', '01', '11', '999', 'loopback', ' proxy']) {
+    const parsed = parseConfig({ ...TEST_ENV, TRUST_PROXY: value });
+    assert.equal(parsed.ok, false, `TRUST_PROXY should reject ${value}`);
+    if (!parsed.ok) {
+      assert.ok(parsed.errors.some(({ variable }) => variable === 'TRUST_PROXY'));
+    }
+  }
+
+  const productionMissing = parseConfig({
+    ...TEST_ENV,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://app.example.test',
+  });
+  assert.equal(productionMissing.ok, false);
+  if (!productionMissing.ok) {
+    assert.ok(
+      productionMissing.errors.some(
+        ({ variable, reason }) => variable === 'TRUST_PROXY' && reason === 'missing',
+      ),
+    );
+  }
+
+  const productionDisabled = parseConfig({
+    ...TEST_ENV,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://app.example.test',
+    TRUST_PROXY: 'false',
+  });
+  assert.equal(productionDisabled.ok, false);
+
+  const productionUnrestricted = parseConfig({
+    ...TEST_ENV,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://app.example.test',
+    TRUST_PROXY: 'true',
+  });
+  assert.equal(productionUnrestricted.ok, false);
+
+  const productionValid = parseConfig({
+    ...TEST_ENV,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://app.example.test',
+    TRUST_PROXY: '1',
+  });
+  assert.equal(productionValid.ok, true);
+  if (productionValid.ok) assert.equal(productionValid.config.trustProxy, 1);
 });
 
 test('mainnet fails closed when the approval gate is missing or unreadable', () => {

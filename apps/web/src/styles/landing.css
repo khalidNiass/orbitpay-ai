@@ -21,6 +21,10 @@
   --landing-ambient-c: rgba(191, 219, 254, 0.5);
   --landing-particle: rgba(37, 99, 235, 0.5);
   --landing-particle-glow: rgba(96, 165, 250, 0.24);
+  --landing-string: rgba(37, 99, 235, 0.15);
+  --landing-string-glow: rgba(37, 99, 235, 0.85);
+  --landing-string-particle: rgba(37, 99, 235, 0.45);
+  --landing-string-highlight: rgba(30, 64, 175, 0.9);
   --landing-grid: rgba(7, 20, 38, 0.045);
   --landing-nav-bg: #f4f7fc;
   --landing-shadow: 0 32px 90px rgba(7, 20, 38, 0.13), 0 8px 28px rgba(37, 99, 235, 0.08);
@@ -55,6 +59,10 @@
   --landing-ambient-c: rgba(147, 197, 253, 0.18);
   --landing-particle: rgba(191, 219, 254, 0.68);
   --landing-particle-glow: rgba(59, 130, 246, 0.42);
+  --landing-string: rgba(148, 180, 255, 0.2);
+  --landing-string-glow: #2563eb;
+  --landing-string-particle: rgba(191, 219, 254, 0.75);
+  --landing-string-highlight: #ffffff;
   --landing-grid: rgba(148, 180, 255, 0.055);
   --landing-nav-bg: #071426;
   --landing-shadow: 0 40px 110px rgba(2, 8, 18, 0.55), 0 0 70px rgba(37, 99, 235, 0.14);
@@ -254,6 +262,21 @@
   z-index: -2;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Canvas string field. Sits behind the hero copy and never takes pointer events. */
+.hero__string-field {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.string-field {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .hero__orb {
@@ -1464,6 +1487,25 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(16px, 2vw, 24px);
+}
+
+.benefits__grid > :nth-child(1) {
+  --reveal-delay: 0ms;
+}
+.benefits__grid > :nth-child(2) {
+  --reveal-delay: 90ms;
+}
+.benefits__grid > :nth-child(3) {
+  --reveal-delay: 180ms;
+}
+.benefits__grid > :nth-child(4) {
+  --reveal-delay: 270ms;
+}
+.benefits__grid > :nth-child(5) {
+  --reveal-delay: 360ms;
+}
+.benefits__grid > :nth-child(6) {
+  --reveal-delay: 450ms;
 }
 
 .benefit-card {

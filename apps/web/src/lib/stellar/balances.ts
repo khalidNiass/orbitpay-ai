@@ -1,6 +1,10 @@
 import { Horizon, NetworkError, NotFoundError, StrKey } from '@stellar/stellar-sdk';
 import type { StellarTestnetConfig } from './network';
 
+const STROOP_SCALE = 10_000_000n;
+const AMOUNT_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d+)?$/u;
+const MAX_INTEGER_DIGITS = 13;
+
 export type UsdcBalanceResult =
   | { readonly status: 'success'; readonly balance: string; readonly issuer: string }
   | { readonly status: 'missing_trustline'; readonly issuer: string }
@@ -9,6 +13,7 @@ export type UsdcBalanceResult =
 
 export interface AccountBalances {
   readonly xlmBalance: string;
+  readonly xlmSpendableBalance: string;
   readonly usdc: UsdcBalanceResult;
 }
 
@@ -28,18 +33,77 @@ export interface BalanceLineLike {
   readonly balance: string;
   readonly asset_code?: string | undefined;
   readonly asset_issuer?: string | undefined;
+  readonly selling_liabilities?: unknown;
 }
 
-function isDecimalAmount(value: unknown): value is string {
-  return typeof value === 'string' && /^\d+(?:\.\d+)?$/u.test(value);
+export interface AccountLike {
+  readonly balances: readonly BalanceLineLike[];
+  readonly subentry_count?: unknown;
+  readonly num_sponsoring?: unknown;
+  readonly num_sponsored?: unknown;
+}
+
+function parseStroops(value: unknown): bigint | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (text === '' || !AMOUNT_PATTERN.test(text)) return null;
+  const [integerPart = '', fractionPart = ''] = text.split('.');
+  if (integerPart.length > MAX_INTEGER_DIGITS || fractionPart.length > 7) return null;
+  const padded = fractionPart.padEnd(7, '0');
+  try {
+    return BigInt(integerPart) * STROOP_SCALE + BigInt(padded === '' ? '0' : padded);
+  } catch {
+    return null;
+  }
+}
+
+function formatStroops(stroops: bigint): string {
+  const integerPart = stroops / STROOP_SCALE;
+  const fractionPart = (stroops % STROOP_SCALE).toString().padStart(7, '0');
+  return `${integerPart.toString()}.${fractionPart}`;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function extractAccountBalances(
-  balances: readonly BalanceLineLike[],
+  account: AccountLike,
   config: Pick<StellarTestnetConfig, 'usdcIssuer' | 'usdcIssuerProblem'>,
+  baseReserveStroops: unknown,
 ): AccountBalances | null {
-  const native = balances.find((line) => line.asset_type === 'native');
-  if (!native || !isDecimalAmount(native.balance)) return null;
+  if (
+    typeof baseReserveStroops !== 'number' ||
+    !Number.isSafeInteger(baseReserveStroops) ||
+    baseReserveStroops <= 0
+  ) {
+    return null;
+  }
+  const {
+    subentry_count: subentryCount,
+    num_sponsoring: numSponsoring,
+    num_sponsored: numSponsored,
+  } = account;
+  if (
+    !isNonNegativeInteger(subentryCount) ||
+    !isNonNegativeInteger(numSponsoring) ||
+    !isNonNegativeInteger(numSponsored)
+  ) {
+    return null;
+  }
+  const reserveUnits = 2 + subentryCount + numSponsoring - numSponsored;
+  if (!Number.isSafeInteger(reserveUnits) || reserveUnits < 0) return null;
+
+  const nativeLines = account.balances.filter((line) => line.asset_type === 'native');
+  if (nativeLines.length !== 1) return null;
+  const native = nativeLines[0];
+  if (!native) return null;
+  const rawStroops = parseStroops(native.balance);
+  const sellingLiabilitiesStroops = parseStroops(native.selling_liabilities);
+  if (rawStroops === null || sellingLiabilitiesStroops === null) return null;
+  const minimumReserveStroops = BigInt(reserveUnits) * BigInt(baseReserveStroops);
+  const spendableStroops = rawStroops - minimumReserveStroops - sellingLiabilitiesStroops;
+  if (spendableStroops < 0n) return null;
 
   let usdc: UsdcBalanceResult;
   if (config.usdcIssuerProblem === 'invalid') {
@@ -47,7 +111,7 @@ export function extractAccountBalances(
   } else if (config.usdcIssuer === undefined) {
     usdc = { status: 'not_approved' };
   } else {
-    const matchingLine = balances.find(
+    const matchingLine = account.balances.find(
       (line) =>
         line.asset_type !== 'native' &&
         line.asset_code === 'USDC' &&
@@ -55,7 +119,7 @@ export function extractAccountBalances(
     );
     if (!matchingLine) {
       usdc = { status: 'missing_trustline', issuer: config.usdcIssuer };
-    } else if (!isDecimalAmount(matchingLine.balance)) {
+    } else if (parseStroops(matchingLine.balance) === null) {
       return null;
     } else {
       usdc = {
@@ -66,7 +130,11 @@ export function extractAccountBalances(
     }
   }
 
-  return { xlmBalance: native.balance, usdc };
+  return {
+    xlmBalance: native.balance,
+    xlmSpendableBalance: formatStroops(spendableStroops),
+    usdc,
+  };
 }
 
 function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number): Promise<T> {
@@ -98,7 +166,9 @@ export async function loadTestnetBalances(
 
   try {
     const account = await withTimeout(server.loadAccount(address), timeoutMs);
-    const balances = extractAccountBalances(account.balances, config);
+    const ledgerPage = await withTimeout(server.ledgers().order('desc').limit(1).call(), timeoutMs);
+    const baseReserveStroops = ledgerPage.records[0]?.base_reserve_in_stroops;
+    const balances = extractAccountBalances(account, config, baseReserveStroops);
     if (balances === null) return { ok: false, code: 'invalid_response' };
 
     return {

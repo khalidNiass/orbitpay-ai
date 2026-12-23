@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { en } from '../locales/en';
-import { describeWalletNetwork, formatFetchedAt } from '../lib/wallet/format';
+import { describeWalletNetwork, formatFetchedAt, shortAddress } from '../lib/wallet/format';
+import { fetchTransactions } from '../lib/transactions/api';
+import type { TransactionEntry } from '../lib/transactions/api';
 import { useWalletStore } from '../stores/walletStore';
 import type { WalletStatus } from '../stores/walletStore';
 import type { BalanceErrorCode } from '../lib/stellar/balances';
@@ -11,16 +13,21 @@ import {
   Badge,
   Button,
   Card,
+  CopyButton,
   ErrorState,
   Icon,
+  Modal,
   Skeleton,
   StatusBadge,
 } from '../components/ui';
 import { WalletAddress } from '../components/wallet/WalletAddress';
 import { WalletAuthPanel } from '../components/wallet/WalletAuthPanel';
-import { authBadgeCopy } from '../components/wallet/authUi';
+
+const TESTNET_EXPLORER_ACCOUNT_BASE = 'https://stellar.expert/explorer/testnet/account/';
+const RECENT_ACTIVITY_LIMIT = 5;
 
 type ConnectionState = 'success' | 'pending' | 'failed' | 'warning' | 'neutral';
+type ActivityStatus = 'idle' | 'loading' | 'success' | 'error';
 
 function connectionIndicator(status: WalletStatus): { status: ConnectionState; label: string } {
   switch (status) {
@@ -59,6 +66,15 @@ function balanceErrorCopy(code: BalanceErrorCode | null): { title: string; body:
     return { title: page.invalidResponseTitle, body: page.invalidResponseBody };
   }
   return { title: page.networkErrorTitle, body: page.networkErrorBody };
+}
+
+function isSessionFailure(status: number, code: string): boolean {
+  return (
+    status === 401 ||
+    code === 'UNAUTHENTICATED' ||
+    code === 'SESSION_REVOKED' ||
+    code === 'INVALID_TOKEN'
+  );
 }
 
 function DashboardLoading({ title, body }: { title: string; body: string }) {
@@ -103,16 +119,16 @@ function DashboardConnect() {
 function BalanceHero() {
   const page = en.pages.dashboard;
   const balanceStatus = useWalletStore((state) => state.balanceStatus);
-  const xlmBalance = useWalletStore((state) => state.xlmBalance);
+  const xlmSpendableBalance = useWalletStore((state) => state.xlmSpendableBalance);
   const balancesFetchedAt = useWalletStore((state) => state.balancesFetchedAt);
   const refreshBalances = useWalletStore((state) => state.refreshBalances);
   const isLoading = balanceStatus === 'idle' || balanceStatus === 'loading';
 
   let amount: ReactNode;
-  if (balanceStatus === 'success' && xlmBalance !== null) {
+  if (balanceStatus === 'success' && xlmSpendableBalance !== null) {
     amount = (
       <p className="dashboard-hero-card__amount tabular">
-        {xlmBalance}
+        {xlmSpendableBalance}
         <span className="dashboard-hero-card__unit"> {page.xlmLabel}</span>
       </p>
     );
@@ -136,10 +152,6 @@ function BalanceHero() {
           </h2>
         </div>
         <div className="dashboard-hero-card__controls">
-          <span className="dashboard-live-pill">
-            <span className="dashboard-live-pill__dot" aria-hidden="true" />
-            {page.liveBalance}
-          </span>
           <Button
             variant="secondary"
             size="sm"
@@ -154,6 +166,8 @@ function BalanceHero() {
       </div>
 
       {amount}
+
+      <p className="dashboard-hero-card__note">{page.balanceNote}</p>
 
       {isLoading ? (
         <p className="dashboard-hero-card__loading" role="status" aria-live="polite">
@@ -192,13 +206,10 @@ function AccountStatusCard({
   return (
     <article className="card dashboard-account-card" aria-labelledby="dashboard-account-title">
       <div className="dashboard-account-card__header">
-        <div>
-          <p className="dashboard-section-eyebrow">{page.accountEyebrow}</p>
-          <h2 id="dashboard-account-title">{page.accountTitle}</h2>
-        </div>
-        <StatusBadge status={wrongNetwork ? 'warning' : 'success'}>
-          {wrongNetwork ? en.wallet.wrongNetworkBadge : page.connectedBadge}
-        </StatusBadge>
+        <h2 id="dashboard-account-title">{page.accountTitle}</h2>
+        {wrongNetwork ? (
+          <StatusBadge status="warning">{en.wallet.wrongNetworkBadge}</StatusBadge>
+        ) : null}
       </div>
 
       <dl className="dashboard-account-details">
@@ -289,6 +300,9 @@ function UsdcSummaryCard() {
       </div>
       {value}
       {emptyTitle ? <p className="dashboard-asset-card__empty">{emptyTitle}</p> : null}
+      {value === null && emptyTitle === page.usdcNotApprovedTitle ? (
+        <p className="dashboard-asset-card__empty">{page.usdcNotApprovedNote}</p>
+      ) : null}
     </article>
   );
 }
@@ -305,7 +319,6 @@ function AssetSummary() {
     <section className="dashboard-assets" aria-labelledby="dashboard-assets-title">
       <div className="dashboard-section-header">
         <h2 id="dashboard-assets-title">{page.assetsTitle}</h2>
-        <p>{page.assetsDescription}</p>
       </div>
 
       {balanceStatus === 'idle' || balanceStatus === 'loading' ? (
@@ -339,12 +352,12 @@ function AssetSummary() {
                   </h3>
                 </div>
               </div>
-              <Badge variant="success">{page.liveBadge}</Badge>
             </div>
             <p className="dashboard-asset-card__value tabular">
               {xlmBalance ?? '—'}
               <span className="dashboard-asset-card__unit"> {page.xlmLabel}</span>
             </p>
+            <p className="dashboard-asset-card__empty">{page.xlmAssetNote}</p>
           </article>
           <UsdcSummaryCard />
         </div>
@@ -353,76 +366,195 @@ function AssetSummary() {
   );
 }
 
-function QuickActions() {
+interface QuickActionsProps {
+  readonly onReceive: () => void;
+}
+
+function QuickActions({ onReceive }: QuickActionsProps) {
   const page = en.pages.dashboard;
-  const actions = [
-    {
-      key: 'send',
-      title: page.actionSendTitle,
-      meta: page.actionSendMeta,
-      icon: 'send' as const,
-      to: '/send',
-    },
-    {
-      key: 'receive',
-      title: page.actionReceiveTitle,
-      meta: page.actionReceiveMeta,
-      icon: 'wallet' as const,
-      to: null,
-    },
-    {
-      key: 'transactions',
-      title: page.actionTransactionsTitle,
-      meta: page.actionTransactionsMeta,
-      icon: 'list' as const,
-      to: '/transactions',
-    },
-    {
-      key: 'wallet',
-      title: page.actionWalletTitle,
-      meta: page.actionWalletMeta,
-      icon: 'wallet' as const,
-      to: '/wallet',
-    },
-  ];
 
   return (
-    <section className="dashboard-actions" aria-labelledby="dashboard-actions-title">
-      <h2 id="dashboard-actions-title">{page.actionsTitle}</h2>
-      <ul className="dashboard-actions__grid">
-        {actions.map((action) => (
-          <li key={action.key}>
-            {action.to ? (
-              <Link to={action.to} className="dashboard-action">
-                <span className="dashboard-action__icon" aria-hidden="true">
-                  <Icon name={action.icon} size={20} />
-                </span>
-                <span className="dashboard-action__body">
-                  <span className="dashboard-action__title">{action.title}</span>
-                  <span className="dashboard-action__meta">{action.meta}</span>
-                </span>
-                <Icon name="arrow-right" size={16} className="dashboard-action__arrow" />
-              </Link>
-            ) : (
-              <div className="dashboard-action dashboard-action--disabled" aria-disabled="true">
-                <span className="dashboard-action__icon" aria-hidden="true">
-                  <Icon name={action.icon} size={20} />
-                </span>
-                <span className="dashboard-action__body">
-                  <span className="dashboard-action__title">{action.title}</span>
-                  <span className="dashboard-action__meta">{action.meta}</span>
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+    <section className="dashboard-actions" aria-label={page.actionsTitle}>
+      <div className="dashboard-actions__primary">
+        <div className="dashboard-actions__item">
+          <Link to="/send" className="btn btn--primary btn--md dashboard-actions__button">
+            <Icon name="send" size={16} />
+            <span className="btn__label">{page.actionSendTitle}</span>
+          </Link>
+          <span className="dashboard-actions__meta">{page.actionSendMeta}</span>
+        </div>
+        <div className="dashboard-actions__item">
+          <button
+            type="button"
+            className="btn btn--secondary btn--md dashboard-actions__button"
+            onClick={onReceive}
+          >
+            <Icon name="wallet" size={16} />
+            <span className="btn__label">{page.actionReceiveTitle}</span>
+          </button>
+          <span className="dashboard-actions__meta">{page.actionReceiveMeta}</span>
+        </div>
+      </div>
+      <div className="dashboard-actions__links">
+        <Link to="/transactions" className="dashboard-actions__link">
+          {page.actionTransactionsTitle}
+          <Icon name="arrow-right" size={14} />
+        </Link>
+        <Link to="/wallet" className="dashboard-actions__link">
+          {page.actionWalletTitle}
+          <Icon name="arrow-right" size={14} />
+        </Link>
+      </div>
     </section>
   );
 }
 
-function RecentActivity() {
+function activityStatusTone(
+  status: TransactionEntry['status'],
+): 'success' | 'failed' | 'pending' | 'warning' {
+  switch (status) {
+    case 'SUCCESSFUL':
+      return 'success';
+    case 'FAILED':
+      return 'failed';
+    case 'PENDING':
+      return 'pending';
+    default:
+      return 'warning';
+  }
+}
+
+interface ActivityState {
+  readonly status: ActivityStatus;
+  readonly items: readonly TransactionEntry[];
+  readonly errorText: string;
+  readonly fetchedAt: string | null;
+}
+
+function RecentActivity({ accessToken }: { readonly accessToken: string }) {
   const page = en.pages.dashboard;
+  const expireSession = useWalletStore((state) => state.expireSession);
+  const [activity, setActivity] = useState<ActivityState>({
+    status: 'loading',
+    items: [],
+    errorText: '',
+    fetchedAt: null,
+  });
+  const [reloadTick, setReloadTick] = useState(0);
+  const requestRef = useRef(0);
+
+  useEffect(() => {
+    const requestId = ++requestRef.current;
+    let cancelled = false;
+
+    void (async () => {
+      const result = await fetchTransactions(accessToken, {
+        page: 1,
+        limit: RECENT_ACTIVITY_LIMIT,
+      });
+      if (cancelled || requestId !== requestRef.current) return;
+      if (result.ok) {
+        setActivity({
+          status: 'success',
+          items: result.data.items,
+          errorText: '',
+          fetchedAt: result.data.meta.horizonFetchedAt,
+        });
+        return;
+      }
+      if (isSessionFailure(result.status, result.code)) {
+        setActivity({ status: 'idle', items: [], errorText: '', fetchedAt: null });
+        expireSession();
+        return;
+      }
+      setActivity({
+        status: 'error',
+        items: [],
+        errorText: result.code === 'NETWORK_ERROR' ? page.networkErrorBody : page.activityErrorBody,
+        fetchedAt: null,
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, reloadTick, expireSession, page.activityErrorBody, page.networkErrorBody]);
+
+  const { status, items, errorText, fetchedAt } = activity;
+
+  const retryActivity = () => {
+    setActivity({ status: 'loading', items: [], errorText: '', fetchedAt: null });
+    setReloadTick((tick) => tick + 1);
+  };
+
+  let body: ReactNode;
+  if (status === 'loading' || status === 'idle') {
+    body = (
+      <div className="dashboard-activity__loading" role="status" aria-live="polite">
+        <span className="btn__spinner" aria-hidden="true" />
+        {page.activityLoading}
+      </div>
+    );
+  } else if (status === 'error') {
+    body = (
+      <ErrorState
+        title={page.activityErrorTitle}
+        message={errorText !== '' ? errorText : page.activityErrorBody}
+        onRetry={retryActivity}
+        retryLabel={page.activityRetry}
+      />
+    );
+  } else if (items.length === 0) {
+    body = (
+      <div className="dashboard-activity-empty">
+        <span className="dashboard-activity-empty__icon" aria-hidden="true">
+          <Icon name="list" size={24} />
+        </span>
+        <h3>{page.activityEmptyTitle}</h3>
+        <p>{page.activityEmptyBody}</p>
+      </div>
+    );
+  } else {
+    body = (
+      <ul className="dashboard-activity-list" aria-label={page.activityTitle}>
+        {items.map((entry) => (
+          <li key={entry.id} className="dashboard-activity-row">
+            <span
+              className={`dashboard-activity-row__icon dashboard-activity-row__icon--${entry.direction.toLowerCase()}`}
+              aria-hidden="true"
+            >
+              <Icon
+                name={entry.direction === 'SENT' ? 'arrow-up-right' : 'arrow-down-left'}
+                size={16}
+              />
+            </span>
+            <span className="dashboard-activity-row__body">
+              <span className="dashboard-activity-row__title">
+                {entry.direction === 'SENT'
+                  ? `${en.pages.transactions.row.to} ${shortAddress(entry.counterparty)}`
+                  : `${en.pages.transactions.row.from} ${shortAddress(entry.counterparty)}`}
+              </span>
+              <span className="dashboard-activity-row__meta">
+                <time dateTime={entry.createdAt}>{formatFetchedAt(entry.createdAt)}</time>
+              </span>
+            </span>
+            <span className="dashboard-activity-row__amounts">
+              <span
+                className={`dashboard-activity-row__amount dashboard-activity-row__amount--${entry.direction.toLowerCase()} tabular`}
+              >
+                {entry.direction === 'SENT' ? '-' : '+'}
+                {entry.amount} {entry.assetCode}
+              </span>
+              <StatusBadge status={activityStatusTone(entry.status)}>
+                {en.pages.transactions.statuses[entry.status]}
+              </StatusBadge>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <section className="dashboard-activity" aria-labelledby="dashboard-activity-title">
       <div className="dashboard-section-header dashboard-section-header--row">
@@ -432,15 +564,69 @@ function RecentActivity() {
         </Link>
       </div>
       <Card className="dashboard-activity-card">
-        <div className="dashboard-activity-empty">
-          <span className="dashboard-activity-empty__icon" aria-hidden="true">
-            <Icon name="list" size={24} />
-          </span>
-          <h3>{page.activityEmptyTitle}</h3>
-          <p>{page.activityEmptyBody}</p>
-        </div>
+        {body}
+        {status === 'success' && fetchedAt !== null ? (
+          <p className="dashboard-activity__updated">
+            {page.activityUpdatedAt}: <time dateTime={fetchedAt}>{formatFetchedAt(fetchedAt)}</time>
+          </p>
+        ) : null}
       </Card>
     </section>
+  );
+}
+
+interface ReceiveDialogProps {
+  readonly open: boolean;
+  readonly address: string | null;
+  readonly onClose: () => void;
+}
+
+function ReceiveDialog({ open, address, onClose }: ReceiveDialogProps) {
+  const page = en.pages.dashboard;
+  const explorerUrl =
+    address === null ? null : `${TESTNET_EXPLORER_ACCOUNT_BASE}${encodeURIComponent(address)}`;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={page.receiveTitle}
+      description={page.receiveBody}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          {page.receiveClose}
+        </Button>
+      }
+    >
+      {address === null ? (
+        <Alert variant="warning">{page.receiveNote}</Alert>
+      ) : (
+        <div className="receive-dialog">
+          <p className="wallet-address__label">{page.receiveAddressLabel}</p>
+          <code className="receive-dialog__address">{address}</code>
+          <div className="receive-dialog__actions">
+            <CopyButton
+              value={address}
+              label={page.receiveCopy}
+              copiedLabel={page.receiveCopied}
+              errorLabel={en.common.copyError}
+            />
+            {explorerUrl !== null ? (
+              <a
+                className="btn btn--secondary btn--sm"
+                href={explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="external" size={16} />
+                <span className="btn__label">{page.receiveExplorer}</span>
+              </a>
+            ) : null}
+          </div>
+          <p className="receive-dialog__note">{page.receiveNote}</p>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -450,11 +636,14 @@ export function DashboardPage() {
   const address = useWalletStore((state) => state.address);
   const walletNetwork = useWalletStore((state) => state.walletNetwork);
   const authStatus = useWalletStore((state) => state.authStatus);
-  const authErrorCode = useWalletStore((state) => state.authErrorCode);
+  const accessToken = useWalletStore((state) => state.accessToken);
   const sessionExpiresAt = useWalletStore((state) => state.sessionExpiresAt);
   const checkWallet = useWalletStore((state) => state.checkWallet);
   const connectWallet = useWalletStore((state) => state.connectWallet);
   const expireSession = useWalletStore((state) => state.expireSession);
+
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const closeReceive = useCallback(() => setReceiveOpen(false), []);
 
   useEffect(() => {
     if (status === 'idle') {
@@ -476,9 +665,9 @@ export function DashboardPage() {
   }, [authStatus, sessionExpiresAt, expireSession]);
 
   const indicator = connectionIndicator(status);
-  const authBadge = authBadgeCopy(authStatus, authErrorCode);
   const networkName = describeWalletNetwork(walletNetwork);
   const wrongNetworkMessage = page.wrongNetworkBody.replace('{network}', networkName);
+  const canReceive = address !== null && (status === 'connected' || status === 'wrong_network');
 
   return (
     <div className="page-shell dashboard-page">
@@ -488,9 +677,8 @@ export function DashboardPage() {
           <p className="page-header__description">{page.description}</p>
         </div>
         <div className="dashboard-header__badges" role="group" aria-label={page.statusRegionLabel}>
-          <StatusBadge status={indicator.status}>{indicator.label}</StatusBadge>
-          {status === 'connected' ? (
-            <StatusBadge status={authBadge.status}>{authBadge.label}</StatusBadge>
+          {status !== 'connected' ? (
+            <StatusBadge status={indicator.status}>{indicator.label}</StatusBadge>
           ) : null}
           <Badge variant="info" className="dashboard-network-badge">
             <Icon name="globe" size={14} />
@@ -577,13 +765,13 @@ export function DashboardPage() {
       {status === 'connected' && address !== null ? (
         authStatus === 'authenticated' ? (
           <>
-            <div className="dashboard-overview">
+            <div className="dashboard-primary">
               <BalanceHero />
-              <AccountStatusCard address={address} sessionExpiresAt={sessionExpiresAt} />
+              <QuickActions onReceive={() => setReceiveOpen(true)} />
             </div>
+            {accessToken !== null ? <RecentActivity accessToken={accessToken} /> : null}
             <AssetSummary />
-            <QuickActions />
-            <RecentActivity />
+            <AccountStatusCard address={address} sessionExpiresAt={sessionExpiresAt} />
           </>
         ) : (
           <Card className="dashboard-gate-card">
@@ -597,6 +785,8 @@ export function DashboardPage() {
           </Card>
         )
       ) : null}
+
+      <ReceiveDialog open={receiveOpen && canReceive} address={address} onClose={closeReceive} />
     </div>
   );
 }

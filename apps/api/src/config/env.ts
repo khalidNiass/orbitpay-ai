@@ -47,6 +47,8 @@ export interface AppConfig {
   readonly stellarNetwork: StellarNetwork;
   readonly mainnetApproved: boolean;
   readonly logLevel: LogLevel;
+  /** Number of trusted reverse-proxy hops, or false when no proxy is trusted. */
+  readonly trustProxy: number | false;
   readonly databaseUrl: string;
   readonly jwtAccessSecret: string;
   readonly jwtRefreshSecret: string;
@@ -193,6 +195,26 @@ export function parseConfig(env: unknown = process.env, options: unknown = {}): 
     const parsed = logLevelSchema.safeParse(logLevelValue);
     if (parsed.success) logLevel = parsed.data;
     else addError('LOG_LEVEL', 'invalid');
+  }
+
+  // Reverse-proxy trust. Express must never trust every proxy (true), because a
+  // client could then spoof X-Forwarded-For and bypass per-IP rate limits. Only an
+  // explicit hop count from 1 to 10 is accepted. Development and test default to
+  // false. Production fails closed when the value is absent or invalid.
+  let trustProxy: number | false = false;
+  const trustProxyRaw = source.TRUST_PROXY;
+  const trustProxyDisabled =
+    trustProxyRaw === undefined || trustProxyRaw === '' || trustProxyRaw === 'false';
+  if (trustProxyDisabled) {
+    if (nodeEnv === 'production') addError('TRUST_PROXY', 'missing');
+  } else if (
+    typeof trustProxyRaw !== 'string' ||
+    !/^[1-9]\d?$/u.test(trustProxyRaw) ||
+    Number(trustProxyRaw) > 10
+  ) {
+    addError('TRUST_PROXY', 'invalid');
+  } else {
+    trustProxy = Number(trustProxyRaw);
   }
 
   const networkValue = readStringVariable(source, 'STELLAR_NETWORK', true, addError);
@@ -455,6 +477,7 @@ export function parseConfig(env: unknown = process.env, options: unknown = {}): 
       stellarNetwork,
       mainnetApproved,
       logLevel,
+      trustProxy,
       databaseUrl,
       jwtAccessSecret,
       jwtRefreshSecret,

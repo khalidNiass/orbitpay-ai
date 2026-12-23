@@ -178,13 +178,20 @@ test('Prisma CLI URL uses the same CA path and strict TLS parameters', () => {
 
 test('database TLS configuration never disables certificate verification', () => {
   const databaseSource = readFileSync(new URL('../src/lib/database.ts', import.meta.url), 'utf8');
+  const cliTlsSource = readFileSync(
+    new URL('../src/lib/prisma-cli-tls.ts', import.meta.url),
+    'utf8',
+  );
   const prismaSource = readFileSync(new URL('../prisma7.config.ts', import.meta.url), 'utf8');
-  for (const source of [databaseSource, prismaSource]) {
+  for (const source of [databaseSource, cliTlsSource, prismaSource]) {
     assert.equal(/rejectUnauthorized\s*:\s*false/u.test(source), false);
     assert.equal(source.includes('NODE_TLS_REJECT_UNAUTHORIZED'), false);
   }
   assert.match(databaseSource, /rejectUnauthorized:\s*true/u);
-  assert.match(prismaSource, /searchParams\.set\('sslmode', 'require'\)/u);
-  assert.match(prismaSource, /searchParams\.set\('sslaccept', 'strict'\)/u);
-  assert.match(prismaSource, /searchParams\.set\('sslcert'/u);
+  // The strict CLI parameters live in the shared helper that every Prisma
+  // config uses; the default config must keep importing it.
+  assert.match(cliTlsSource, /searchParams\.set\('sslmode', 'require'\)/u);
+  assert.match(cliTlsSource, /searchParams\.set\('sslaccept', 'strict'\)/u);
+  assert.match(cliTlsSource, /searchParams\.set\('sslcert'/u);
+  assert.match(prismaSource, /prisma-cli-tls\.ts/u);
 });

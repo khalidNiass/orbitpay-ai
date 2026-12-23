@@ -113,14 +113,69 @@
 }
 
 .tx-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.tx-filter-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
+  gap: var(--space-3);
+}
+
+.tx-filter-row .tx-filter {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.tx-filter--asset {
+  flex: 1 1 160px;
+}
+
+.tx-more-filters {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-surface-2);
+}
+
+.tx-more-filters__summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--font-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.tx-more-filters__summary::-webkit-details-marker {
+  display: none;
+}
+
+.tx-more-filters__content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-3);
 }
 
 .tx-filter {
   min-width: 0;
+}
+
+/* Keep the direction control on one line so its label lines up with the fields. */
+.tx-filter .segmented {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.tx-filter .segmented__option {
+  flex: 1 1 0;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 
 .tx-filter--search {
@@ -154,10 +209,11 @@
 }
 
 .tx-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-6);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
   margin: 0;
+  flex: 1 1 240px;
 }
 
 .tx-summary > div {
@@ -616,6 +672,10 @@
 
   .tx-list-head {
     padding: var(--space-3) var(--space-4);
+  }
+
+  .tx-more-filters__content {
+    grid-template-columns: 1fr;
   }
 
   .tx-detail-grid {

@@ -185,7 +185,10 @@ Failed transactions cannot be forced reliably on Testnet without specific accoun
 ## 4. Coverage Policy
 
 - Tool: Vitest v8 coverage.
-- Critical modules (auth, payments, spending-limits, ai validation, stellar verification): ≥ 80% statements and branches target enforced by config; record actual numbers.
+- Frontend unit coverage covers `src/lib/**` and `src/stores/**` only; page components and the E2E suite are assessed separately. The scope is set in `apps/web/vitest.config.ts` under `test.coverage.include`.
+- Thresholds: 80 % statements and 80 % branches for that scope. They are **enforced**: a run below either threshold exits non-zero with `ERROR: Coverage for … does not meet global threshold`.
+- The options must stay inside `test.coverage`. A top-level `coverage` block is ignored by Vitest and the thresholds never run (this was true until 2026-12-23).
+- Critical modules (auth, payments, spending-limits, ai validation, stellar verification): ≥ 80 % statements and branches target; record actual numbers.
 - Coverage thresholds are not reduced to pass; excluded files must be listed and justified (e.g., bootstrap, generated Prisma client).
 
 ## 5. Test Data and Environments
@@ -207,3 +210,215 @@ Failed transactions cannot be forced reliably on Testnet without specific accoun
 3. All Critical/High defects closed; known issues listed.
 4. Real Testnet hashes recorded for the required payment evidence.
 5. Mainnet guard test passes.
+
+## 8. Reservation Reconciliation Worker (Phase 9 Batch 2)
+
+### 8.1 Implementation
+- Module: `apps/api/src/modules/payments/reconciliation.ts` exports `reconcileExpiredAuthorizations`.
+- Worker entrypoint: `apps/api/src/workers/reconcile-reservations.ts` (compiled to `dist/workers/reconcile-reservations.js`).
+- Package script: `npm run reconcile:reservations` (root and `@orbitpay/api`).
+- Repository finder: `findExpiredAwaitingApproval(now)` added to `PaymentRepository`, Prisma and in-memory implementations.
+
+### 8.2 Behaviour
+- Finds `AWAITING_APPROVAL` intents with `authorizationExpiresAt <= now`.
+- Transitions each to `EXPIRED` and releases the reservation through the existing `transition` mechanism.
+- Records a system-generated `AWAITING_APPROVAL -> EXPIRED` payment event with actor `SYSTEM`.
+- Idempotent and concurrency-safe via the existing conditional status transition and reservation-release safeguards.
+- Continues processing other intents when one record fails and reports the failure.
+
+### 8.3 Automated tests
+- `apps/api/test/reconciliation.test.mjs` (10 tests): expired transition and single release; repeated execution; unexpired unchanged; successful unchanged; rejected unchanged; already released; concurrent workers; transaction failure; one failure does not hide others; spending usage consistency.
+- Regression: `xlm-balance.test.mjs`, `payments.test.mjs`, `SendPaymentPage.test.tsx`, existing reservation lifecycle and authorization/spending-limit tests.
+
+### 8.4 Boundaries
+- No production scheduling is configured in this batch.
+- The worker is not run against production or shared development data.
+- The two historical expired reservations remain untouched; cleanup requires a separate approved procedure.
+
+## 9. Audit-Log Retention Verification (Phase 9 Batch 5B.2)
+
+### 9.1 Isolation
+- Verification runs in a dedicated schema (`orbitpay_retention_test_[a-z0-9_]`) inside the existing shared development database. No new Supabase project is created.
+- `apps/api/prisma.retention-test.config.ts` reads `RETENTION_TEST_DATABASE_URL` and `RETENTION_TEST_SCHEMA`. Prisma does not auto-load this file, so no existing command changes behaviour. It refuses `public`, production names and any name outside the test pattern.
+- The production `prisma7.config.ts` and `src/lib/database.ts` are unchanged in behaviour. The CLI TLS helpers moved to `src/lib/prisma-cli-tls.ts` and are re-exported, so both Prisma configs use the same strict TLS rules.
+- `src/test-support/retention-test-database.ts` is the only place that binds a Prisma client to another schema (`PrismaPg(poolConfig, { schema })`). It refuses the `public` schema before it connects. The API runtime and the worker never import `src/test-support`.
+
+### 9.2 Worker
+- `runRetentionWorker` accepts an optional `lockId`. The default stays `42424243`, so production behaviour does not change. The verification entrypoint uses `42424244` because advisory locks are database-wide, not schema-scoped.
+
+### 9.3 Commands (each step needs separate approval, in this order)
+1. `npm run retention:test:preflight` (read-only)
+2. `npm run retention:test:create-schema`
+3. `npm run retention:test:migrate` (real migrations replayed into the test schema)
+4. `npm run retention:test:seed` (1201 eligible audit rows, 2 eligible security rows, 3 boundary rows, payment fixtures older than the cutoff)
+5. `npm run retention:test:dry-run`, then `npm run retention:test:verify:seeded` (dry-run must delete nothing)
+6. `npm run retention:test:execute` (bounded batches of 500), then `npm run retention:test:verify`
+7. Repeat step 6 to confirm idempotency; confirm `public` row counts match the pre-seed snapshot
+8. `npm run retention:test:cleanup` (`DROP SCHEMA ... CASCADE`, guarded)
+
+### 9.4 Automated tests
+- `apps/api/test/retention-isolation.test.mjs`: schema and URL guards, datasource resolver, factory refusal of `public`, default and overridden advisory-lock ids, invalid lock ids, and no `test-support` import in the production runtime.
+- `apps/api/test/database-tls.test.mjs` still covers strict TLS for the runtime pool and the CLI URL.
+
+### 9.5 Preflight result (2026-12-22, read-only)
+
+`RETENTION_TEST_DATABASE_URL` was set to a local copy of `DATABASE_URL` (Session Pooler host, port 5432, database `postgres`, `sslmode=require`) and `RETENTION_TEST_SCHEMA=orbitpay_retention_test_20261222`. The preflight opened one connection and ran six `SELECT` statements only.
+
+| Check | Result |
+|---|---|
+| Current database | `postgres` |
+| Current role | `postgres` (pooler user) |
+| `CREATE` privilege on the database | yes |
+| Target schema `orbitpay_retention_test_20261222` | does not exist |
+| Existing `orbitpay_retention_test*` schemas | none |
+| `public.audit_logs` rows | 0 |
+| `public.security_events` rows | 113 |
+| `public.payment_events` rows | 19 |
+| `public.payment_intents` rows | 5 |
+| `public.transaction_records` rows | 2 |
+| `public.transaction_verifications` rows | 2 |
+
+`npm run db:migrate:status` reports the same project at `aws-0-eu-west-2.pooler.supabase.com:5432`, 3 migrations, "Database schema is up to date", which confirms the shared development project. The `public` audit table is empty, so the pre-seed snapshot has no audit rows to preserve.
+
+No migration ran, no row was written or deleted, the worker was not started and nothing was cleaned up.
+
+### 9.6 Schema creation result (2026-12-22, approved step 2)
+
+`npm run retention:test:create-schema` created the schema and nothing else. The root `package.json` now forwards all nine `retention:test:*` scripts to `@orbitpay/api`, because the root copy was missing and the documented command failed there.
+
+| Check | Result |
+|---|---|
+| Schema | `orbitpay_retention_test_20261222` exists |
+| Owner | `postgres` (the connecting role) |
+| Objects inside | 0 relations (empty, as intended) |
+| Non-system schemas | Supabase defaults (`auth`, `extensions`, `graphql`, `graphql_public`, `realtime`, `storage`, `vault`), `public`, and the new test schema |
+| `public` row counts after | unchanged: 0 / 113 / 19 / 5 / 2 / 2 |
+| Second run | refused with "Schema ... already exists" and exited 1 |
+| Guard check | `public`, `production`, `orbitpay`, `pg_catalog` are refused before any connection |
+
+### 9.7 Migration result (2026-12-22, approved step 3)
+
+`npm run retention:test:migrate` applied the three existing migrations to the isolated schema only. `prisma migrate status --config prisma.retention-test.config.ts` now reports "Database schema is up to date" for schema `orbitpay_retention_test_20261222`.
+
+| Check | Result |
+|---|---|
+| `20261218000000_init` | finished, not rolled back |
+| `20261219000000_phase7_payments` | finished, not rolled back |
+| `20261219010000_phase9_ai_conversations` | finished, not rolled back |
+| Tables in the test schema | 15 domain tables plus `_prisma_migrations` (16 total, matching `public`) |
+| Enum types in the test schema | 15, including `AuditActor`, `SecuritySeverity`, `PaymentStatus` and `VerificationOutcome` |
+| `public` row counts | unchanged: 0 / 113 / 19 / 5 / 2 / 2 |
+| `public` migration history | 3 applied, unchanged |
+| `public` table count | 16, unchanged |
+
+The guard chain made a `public` fallback impossible: `resolveRetentionTestDatasource` throws at config load when `RETENTION_TEST_SCHEMA` is missing, `public` or reserved, and it sets `?schema=` explicitly. The init migration's `CREATE SCHEMA IF NOT EXISTS "public"` line ran as a no-op because `public` already exists.
+
+### 9.8 Seed result (2026-12-22, approved step 4)
+
+`npm run retention:test:seed` inserted the fixtures into the test schema only. The first attempt failed on `payment_intents.source = 'ORBITPAY_AI'`; that enum holds only `MANUAL`, `AI` and `PREFILLED`. The transaction rolled back with zero rows left behind, the literal was corrected to `AI`, and the second run succeeded. Cutoff: `2025-12-22T00:00:00.000Z` (frozen clock `2026-12-22T00:00:00.000Z`).
+
+| Table | Rows |
+|---|---|
+| `users` | 1 |
+| `payment_intents` | 1 |
+| `payment_events` | 2 |
+| `transaction_records` | 1 |
+| `transaction_verifications` | 1 |
+| `audit_logs` | 1204 |
+| `security_events` | 5 |
+
+Boundary layout:
+
+| Bucket | Rows | Expected outcome |
+|---|---|---|
+| `audit_logs` at cutoff − 1 day | 1200 | delete |
+| `audit_logs` at cutoff − 1 ms | 1 | delete |
+| `audit_logs` at exactly cutoff | 1 | keep |
+| `audit_logs` at cutoff + 1 ms | 1 | keep |
+| `audit_logs` at cutoff + 1 day | 1 | keep |
+| `audit_logs` eligible (`< cutoff`) | 1201 | 3 batches of 500, 500 and 201 |
+| `security_events` older than cutoff | 2 | delete |
+| `security_events` at or after cutoff | 3 | keep |
+
+Preservation fixtures, all older than the cutoff: 1 `payment_intent`, 2 `payment_events`, 1 `transaction_record`, 1 `transaction_verification`. They must survive the purge.
+
+`public` row counts after seeding are identical to the baseline: 0 / 113 / 19 / 5 / 2 / 2. The seed wrote the snapshot to `apps/api/test/retention/.state.json` (git-ignored).
+
+### 9.9 Dry-run and seeded verification (2026-12-22, approved step 5)
+
+`npm run retention:test:dry-run` used `--dry-run` only (no `--execute`). The entrypoint refused nothing, bound Prisma to the test schema and confirmed that binding with the seeded rows.
+
+```json
+{"mode":"dry-run","cutoff":"2025-12-22T00:00:00.000Z","auditLogsEligible":1201,"auditLogsDeleted":0,"auditLogsBatches":0,"securityEventsEligible":2,"securityEventsDeleted":0,"securityEventsBatches":0,"failed":0}
+```
+
+Predicted deletion for a later `--execute` run: 1201 `audit_logs` rows in 3 batches of 500, 500 and 201, then 2 `security_events` rows in 1 batch. Total 1203 rows; 6 payment and transaction fixtures must survive.
+
+`npm run retention:test:verify:seeded` first failed with `SyntaxError: The requested module './lib.mjs' does not provide an export named 'assertPrismaTargetsSchema'`. `lib.mjs` imported the helper but did not re-export it. The re-export was added; no check or assertion changed. The second run passed 15 of 15 checks:
+
+| Check group | Result |
+|---|---|
+| `audit_logs` total 1204 and eligible 1201 | pass |
+| `security_events` total 5 and eligible 2 | pass |
+| `payment_events` 2, `payment_intents` 1, `transaction_records` 1, `transaction_verifications` 1 preserved | pass |
+| Six `public` counts unchanged | pass |
+| Prisma client reads 1204 `audit_logs` from the test schema, not `public` | pass |
+
+Row counts before and after the dry-run are identical across 13 test-schema tables and the 6 `public` tables. The dry-run made no change.
+
+### 9.10 Execute and verification result (2026-12-22, approved step 6)
+
+`npm run retention:test:execute` (one run, `--execute`, test lock id 42424244) reported:
+
+```json
+{"mode":"execute","cutoff":"2025-12-22T00:00:00.000Z","auditLogsEligible":1201,"auditLogsDeleted":1201,"auditLogsBatches":3,"securityEventsEligible":2,"securityEventsDeleted":2,"securityEventsBatches":1,"failed":0,"durationMs":2515}
+```
+
+`npm run retention:test:verify` passed 24 of 24 checks: 3 audit rows remain with 0 eligible, 3 security events remain with 0 eligible, the before-cutoff boundary row and both old security events are gone, the cutoff, +1 ms and +1 day rows are kept, all four payment fixture counts are unchanged, the six `public` counts match the snapshot, and the Prisma client reads 3 audit rows from the test schema.
+
+| Table | Before | After |
+|---|---|---|
+| test `audit_logs` | 1204 | 3 |
+| test `security_events` | 5 | 3 |
+| test `payment_intents` / `payment_events` / `transaction_records` / `transaction_verifications` | 1 / 2 / 1 / 1 | 1 / 2 / 1 / 1 |
+| `public` counts | 0 / 113 / 19 / 5 / 2 / 2 | 0 / 113 / 19 / 5 / 2 / 2 |
+
+### 9.11 Idempotency repeat (2026-12-22, approved step 7)
+
+The second `npm run retention:test:execute` reported `auditLogsEligible` 0, `auditLogsDeleted` 0, `securityEventsEligible` 0, `securityEventsDeleted` 0, `failed` 0 and exit 0. It ran once, in 1287 ms, with the test lock id 42424244.
+
+A second approved repeat at 14:45 UTC returned the same result: 0 eligible, 0 deleted, 0 failures, exit 0, 1263 ms, and all 19 counters unchanged again.
+
+`npm run retention:test:verify` passed 24 of 24 checks again. All 19 row counters are identical to the post-execution snapshot: `audit_logs` 3, `security_events` 3, the four payment fixtures 1 / 2 / 1 / 1, and the six `public` counts unchanged. The worker is idempotent: a repeat run deletes nothing.
+
+### 9.12 Cleanup (2026-12-22, approved step 8)
+
+`npm run retention:test:cleanup` reported `{"schema":"orbitpay_retention_test_20261222","dropped":true}` with exit 0. The guards ran in order: the schema name came from `RETENTION_TEST_SCHEMA`, matched `orbitpay_retention_test_[a-z0-9_]`, and was quoted before the single `DROP SCHEMA ... CASCADE`.
+
+Read-only checks after the drop: `to_regnamespace` returns false for the target, zero schemas match `orbitpay_retention_test%`, and the schema list changed by exactly one entry (that schema). The six `public` counts are unchanged at 0 / 113 / 19 / 5 / 2 / 2. The local `.state.json` snapshot was removed because it belonged to the dropped schema.
+
+The full retention lifecycle is now proven inside an isolated schema: preflight, create, migrate, seed, dry-run, execute (1203 rows), repeat execution (0 rows), and cleanup.
+
+## 10. Launch-Readiness Verification Run (2026-12-22)
+
+| Check | Command | Result |
+|---|---|---|
+| Config validation | `npm run test:config` | 21 passed |
+| API suite | `npm run test:api` | 247 tests, 245 passed, 2 skipped (live-gated), 0 failed |
+| Security suite | `npm run test:security` | 61 passed |
+| Frontend unit suite | `npm run test:web` | 238 passed in 28 files (2026-12-23 run) |
+| Browser + accessibility | `npm run test:e2e` | 49 passed (24 axe serious/critical checks including the landing page, keyboard and responsive checks) |
+| API coverage | `npm run test:coverage:api` | 97.35% lines, 91.19% branches, 95.83% functions (thresholds 80/80) |
+| Frontend coverage | `npm run test:coverage:web` | 88.88% lines, 82.04% branches, 95.38% functions, 82.54% statements over the `src/lib` + `src/stores` scope; thresholds 80/80 now enforced |
+| Lint | `npm run lint` | clean |
+| Format | `npm run format:check` | clean |
+| Typecheck | `npm run typecheck` | pass (api, web, shared) |
+| Production build | `npm run build` | pass; web initial bundle 846 kB (213 kB gzip) plus lazy per-page chunks, with one chunk-size warning |
+| OpenAPI contract | `npm run check:openapi` | 304 passed |
+| Foundation gate | `npm run check:foundation` | 45 passed after the fixes below |
+| Dependency audit | `npm audit --audit-level=low` | fails: 2 high findings from `mysql2@3.24.4` under the dev-only `prisma` CLI. Open blocker; no fix applied. |
+
+Fixes made during the run:
+- `docs/04-TECHNOLOGY-STACK.md` registers `RETENTION_TEST_DATABASE_URL`, `RETENTION_TEST_SCHEMA`, `RETENTION_TEST_NOW`, `RETENTION_TEST_LOCK_ID` in §7.2 and `@vitest/coverage-v8@5.1.2` in the frontend dev-dependency list; `scripts/check-foundation.mjs` allows that package. The foundation gate failed on these before the fix.
+- `package-lock.json` was out of sync with `apps/web/package.json` for `@vitest/coverage-v8` (`^5.1.2` instead of `5.1.2`), which would break `npm ci`. Regenerated with `npm install --package-lock-only`.
+- `apps/web/e2e/app.spec.ts`: the mobile theme-switch test takes about 26 s alone and hit the default 30 s limit in the full run. The test now sets its own 90 s timeout. No assertion changed.

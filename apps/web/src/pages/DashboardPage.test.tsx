@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Horizon, NetworkError, StrKey } from '@stellar/stellar-sdk';
 import {
   disconnect,
@@ -12,7 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { TESTNET_NETWORK_PASSPHRASE } from '../lib/stellar/network';
 import { useWalletStore } from '../stores/walletStore';
-import { MAINNET, SECOND_ADDRESS, TESTNET, createAuthFetch, makeSession } from '../test/authMocks';
+import {
+  MAINNET,
+  SECOND_ADDRESS,
+  TESTNET,
+  createAuthFetch,
+  makeSession,
+  makeTransactionEntry,
+  makeTransactionListResponse,
+} from '../test/authMocks';
 
 const WALLET_ADDRESS = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(7));
 const USDC_ISSUER = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(9));
@@ -32,7 +41,14 @@ function accountWith(
     asset_issuer?: string;
   }[],
 ): never {
-  return { balances } as never;
+  return {
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: balances.map((line) =>
+      line.asset_type === 'native' ? { selling_liabilities: '0.0000000', ...line } : line,
+    ),
+  } as never;
 }
 
 function renderDashboardPage(): HTMLElement {
@@ -48,11 +64,19 @@ function mockExistingTestnetWallet(): void {
   mockedGetNetwork.mockResolvedValue(TESTNET);
 }
 
-function mockAuthenticatedSession(overrides: Record<string, unknown> = {}) {
-  const auth = createAuthFetch({
-    refresh: () => ({ status: 200, body: makeSession(WALLET_ADDRESS, overrides) }),
-    logout: () => ({ status: 204 }),
-  });
+function mockAuthenticatedSession(
+  overrides: Record<string, unknown> = {},
+  transactions: unknown = makeTransactionListResponse(),
+) {
+  const auth = createAuthFetch(
+    {
+      refresh: () => ({ status: 200, body: makeSession(WALLET_ADDRESS, overrides) }),
+      logout: () => ({ status: 204 }),
+    },
+    {
+      '/api/v1/transactions': () => ({ status: 200, body: transactions }),
+    },
+  );
   vi.stubGlobal('fetch', auth.fetchMock);
   return auth;
 }
@@ -86,7 +110,8 @@ describe('Dashboard page', () => {
 
     expect(await within(main).findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     expect(await within(main).findByText(WALLET_ADDRESS)).toBeInTheDocument();
-    expect(await within(main).findAllByText(/250\.5000000/)).toHaveLength(2);
+    expect(await within(main).findByText(/249\.5000000/)).toBeInTheDocument();
+    expect(within(main).getByText(/250\.5000000/)).toBeInTheDocument();
     expect(within(main).getByText('USDC issuer not approved')).toBeInTheDocument();
     expect(within(main).getByText('Not configured')).toBeInTheDocument();
     expect(within(main).getByText('Freighter / Varial')).toBeInTheDocument();
@@ -94,8 +119,10 @@ describe('Dashboard page', () => {
     expect(within(main).getByText('Testnet verification')).toBeInTheDocument();
     expect(within(main).getByText('Verified')).toBeInTheDocument();
     expect(within(main).getByText('Signed in', { selector: 'dd' })).toBeInTheDocument();
-    expect(within(main).getByText('No recent activity')).toBeInTheDocument();
-    expect(within(main).getByText('Transaction history is not connected yet.')).toBeInTheDocument();
+    expect(await within(main).findByText('No recent activity')).toBeInTheDocument();
+    expect(
+      within(main).getByText('Payments you send or receive on Stellar Testnet will appear here.'),
+    ).toBeInTheDocument();
     expect(within(main).getByRole('link', { name: /Send Payment/ })).toHaveAttribute(
       'href',
       '/send',
@@ -108,11 +135,15 @@ describe('Dashboard page', () => {
       'href',
       '/wallet',
     );
-    expect(within(main).getByText('Receive')).toBeInTheDocument();
-    expect(within(main).getAllByText('Coming later')).toHaveLength(2);
-    expect(within(main).queryByText(/fake|sample|demo/i)).not.toBeInTheDocument();
+    expect(within(main).getByText('Review and sign in Freighter')).toBeInTheDocument();
+    expect(within(main).getByText('Show your Testnet address')).toBeInTheDocument();
+    expect(within(main).queryByText(/coming later|fake|sample|demo/i)).not.toBeInTheDocument();
     expect(auth.calls.some((call) => call.path.endsWith('/refresh'))).toBe(true);
-    expect(auth.calls.every((call) => call.credentials === 'include')).toBe(true);
+    const authCalls = auth.calls.filter((call) => call.path.startsWith('/api/v1/auth/'));
+    expect(authCalls.every((call) => call.credentials === 'include')).toBe(true);
+    const historyCalls = auth.calls.filter((call) => call.path === '/api/v1/transactions');
+    expect(historyCalls.length).toBeGreaterThan(0);
+    expect(historyCalls.every((call) => call.credentials === 'omit')).toBe(true);
   });
 
   it('shows a loading state while the live balance request is pending', async () => {
@@ -128,8 +159,9 @@ describe('Dashboard page', () => {
     expect(await within(main).findByText('Loading live Testnet balances…')).toBeInTheDocument();
     expect(within(main).queryByText(/250\.5000000/)).not.toBeInTheDocument();
 
-    resolveAccount?.(accountWith([{ asset_type: 'native', balance: '1.0000000' }]));
-    expect(await within(main).findAllByText(/1\.0000000/)).toHaveLength(2);
+    resolveAccount?.(accountWith([{ asset_type: 'native', balance: '2.0000000' }]));
+    expect(await within(main).findByText(/1\.0000000/)).toBeInTheDocument();
+    expect(within(main).getByText(/2\.0000000/)).toBeInTheDocument();
   });
 
   it('shows a balance error state without fabricated values', async () => {
@@ -144,7 +176,70 @@ describe('Dashboard page', () => {
     expect(within(main).getByText('Balance unavailable')).toBeInTheDocument();
     expect(within(main).queryByText(/250\.5000000/)).not.toBeInTheDocument();
     expect(within(main).queryByRole('heading', { name: 'Assets' })).toBeInTheDocument();
-    expect(within(main).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(within(main).getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0);
+  });
+
+  it('shows real recent activity from the transaction history', async () => {
+    mockExistingTestnetWallet();
+    mockAuthenticatedSession(
+      {},
+      makeTransactionListResponse([
+        makeTransactionEntry(),
+        makeTransactionEntry({
+          id: '33333333-3333-4333-8333-333333333333',
+          direction: 'RECEIVED',
+          source: 'EXTERNAL',
+          isOrbitPayAi: false,
+          counterparty: SECOND_ADDRESS,
+          amount: '12.5000000',
+        }),
+      ]),
+    );
+    const main = renderDashboardPage();
+
+    expect(await within(main).findByText(/-2\.5000000 XLM/)).toBeInTheDocument();
+    expect(within(main).getByText(/\+12\.5000000 XLM/)).toBeInTheDocument();
+    expect(within(main).getAllByText('Successful').length).toBeGreaterThanOrEqual(2);
+    expect(within(main).queryByText('No recent activity')).not.toBeInTheDocument();
+  });
+
+  it('shows a recent activity error and retries when asked', async () => {
+    mockExistingTestnetWallet();
+    const auth = createAuthFetch(
+      {
+        refresh: () => ({ status: 200, body: makeSession(WALLET_ADDRESS) }),
+      },
+      {
+        '/api/v1/transactions': () => ({
+          status: 500,
+          body: { error: { code: 'INTERNAL_ERROR', message: 'Failed.' } },
+        }),
+      },
+    );
+    vi.stubGlobal('fetch', auth.fetchMock);
+    const main = renderDashboardPage();
+
+    expect(await within(main).findByText('Could not load recent activity')).toBeInTheDocument();
+    expect(within(main).queryByText('No recent activity')).not.toBeInTheDocument();
+  });
+
+  it('opens a Receive panel with the real address and no fabricated QR code', async () => {
+    const user = userEvent.setup();
+    mockExistingTestnetWallet();
+    mockAuthenticatedSession();
+    const main = renderDashboardPage();
+
+    await within(main).findByText(/250\.5000000/);
+    await user.click(within(main).getByRole('button', { name: /Receive/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(WALLET_ADDRESS)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Copy address' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Open in Stellar Expert' })).toHaveAttribute(
+      'href',
+      `https://stellar.expert/explorer/testnet/account/${WALLET_ADDRESS}`,
+    );
+    expect(within(dialog).queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('shows sign-in required when the session is expired or revoked', async () => {
@@ -200,7 +295,7 @@ describe('Dashboard page', () => {
     mockExistingTestnetWallet();
     mockAuthenticatedSession();
     const main = renderDashboardPage();
-    await within(main).findAllByText(/250\.5000000/);
+    await within(main).findByText(/250\.5000000/);
 
     await act(async () => {
       await useWalletStore.getState().handleWalletChange({

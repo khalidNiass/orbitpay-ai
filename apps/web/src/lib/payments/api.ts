@@ -235,7 +235,12 @@ export async function getPaymentOptions(
 
 export async function preparePayment(
   accessToken: string,
-  input: { recipient: string; assetCode: string; amount: string },
+  input: {
+    recipient: string;
+    assetCode: string;
+    amount: string;
+    source?: 'MANUAL' | 'AI' | 'PREFILLED';
+  },
   idempotencyKey: string,
 ): Promise<PaymentApiResult<PreparePaymentResponse>> {
   const result = await apiRequest<unknown>('/api/v1/payments/intents', {
@@ -243,7 +248,7 @@ export async function preparePayment(
     accessToken,
     credentials: 'omit',
     headers: { 'Idempotency-Key': idempotencyKey },
-    body: { ...input, source: 'MANUAL' },
+    body: { ...input, source: input.source ?? 'MANUAL' },
   });
   return asApiResult(result, isPrepareResponse);
 }

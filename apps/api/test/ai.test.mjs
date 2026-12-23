@@ -103,13 +103,27 @@ function createStatelessPreferencesRepository() {
 
 function createFakeHorizon() {
   const accounts = new Map();
-  const state = { baseFee: 100, latestLedger: 1234, failAccounts: false, failNetwork: false };
+  const state = {
+    baseFee: 100,
+    baseReserve: 5_000_000,
+    latestLedger: 1234,
+    failAccounts: false,
+    failBaseReserve: false,
+    failNetwork: false,
+  };
   return {
     accounts,
     state,
     setAccount(address, xlmBalance, options = {}) {
       const balances = [
-        { assetType: 'native', assetCode: undefined, assetIssuer: undefined, balance: xlmBalance },
+        {
+          assetType: 'native',
+          assetCode: undefined,
+          assetIssuer: undefined,
+          balance: xlmBalance,
+          sellingLiabilities:
+            'sellingLiabilities' in options ? options.sellingLiabilities : '0.0000000',
+        },
       ];
       if (options.usdcIssuer) {
         balances.push({
@@ -117,6 +131,7 @@ function createFakeHorizon() {
           assetCode: 'USDC',
           assetIssuer: options.usdcIssuer,
           balance: options.usdcBalance ?? '50.0000000',
+          sellingLiabilities: '0.0000000',
         });
       }
       if (options.otherAsset) {
@@ -125,9 +140,16 @@ function createFakeHorizon() {
           assetCode: options.otherAsset.code,
           assetIssuer: options.otherAsset.issuer,
           balance: options.otherAsset.balance ?? '7.0000000',
+          sellingLiabilities: '0.0000000',
         });
       }
-      accounts.set(address, { sequence: '1', balances });
+      accounts.set(address, {
+        sequence: '1',
+        subentryCount: 'subentryCount' in options ? options.subentryCount : 0,
+        numSponsoring: 'numSponsoring' in options ? options.numSponsoring : 0,
+        numSponsored: 'numSponsored' in options ? options.numSponsored : 0,
+        balances,
+      });
     },
     async loadAccount(address) {
       if (state.failAccounts) throw new Error('horizon_down');
@@ -136,6 +158,10 @@ function createFakeHorizon() {
     async getBaseFeeStroops() {
       if (state.failAccounts) throw new Error('horizon_down');
       return state.baseFee;
+    },
+    async getBaseReserveStroops() {
+      if (state.failBaseReserve) throw new Error('horizon_down');
+      return state.baseReserve;
     },
     async getLatestLedger() {
       if (state.failNetwork) throw new Error('horizon_down');
@@ -704,6 +730,66 @@ test('AI tools are exactly the approved read-only set', async () => {
       (warning) => warning.code === 'INSUFFICIENT_BALANCE' && warning.severity === 'DANGER',
     ),
   );
+
+  horizon.setAccount(wallet.address, '5.0000000', { sellingLiabilities: '0.5000000' });
+  const liabilityInsufficient = await executor.preparePaymentDraft(session, {
+    recipientType: 'ADDRESS',
+    recipientAddress: recipient.address,
+    contactId: null,
+    recipientName: null,
+    assetCode: 'XLM',
+    amount: '3.6',
+    memo: null,
+  });
+  assert.equal(liabilityInsufficient.ok, true);
+  assert.ok(
+    liabilityInsufficient.draft.warnings.some(
+      (warning) => warning.code === 'INSUFFICIENT_BALANCE' && warning.severity === 'DANGER',
+    ),
+  );
+  const liabilityExact = await executor.preparePaymentDraft(session, {
+    recipientType: 'ADDRESS',
+    recipientAddress: recipient.address,
+    contactId: null,
+    recipientName: null,
+    assetCode: 'XLM',
+    amount: '3.4999900',
+    memo: null,
+  });
+  assert.equal(liabilityExact.ok, true);
+  assert.equal(
+    liabilityExact.draft.warnings.some((warning) => warning.code === 'INSUFFICIENT_BALANCE'),
+    false,
+  );
+
+  horizon.setAccount(wallet.address, '5.0000000', { sellingLiabilities: null });
+  const malformedData = await executor.preparePaymentDraft(session, {
+    recipientType: 'ADDRESS',
+    recipientAddress: recipient.address,
+    contactId: null,
+    recipientName: null,
+    assetCode: 'XLM',
+    amount: '1',
+    memo: null,
+  });
+  assert.equal(malformedData.ok, false);
+  assert.equal(malformedData.errors[0].code, 'BALANCE_UNAVAILABLE');
+
+  horizon.setAccount(wallet.address, '5.0000000');
+  horizon.state.failBaseReserve = true;
+  const reserveUnavailable = await executor.preparePaymentDraft(session, {
+    recipientType: 'ADDRESS',
+    recipientAddress: recipient.address,
+    contactId: null,
+    recipientName: null,
+    assetCode: 'XLM',
+    amount: '1',
+    memo: null,
+  });
+  horizon.state.failBaseReserve = false;
+  assert.equal(reserveUnavailable.ok, false);
+  assert.equal(reserveUnavailable.errors[0].code, 'BALANCE_UNAVAILABLE');
+  horizon.setAccount(wallet.address, '100.0000000');
 
   const secretDraft = await executor.preparePaymentDraft(session, {
     recipientType: 'ADDRESS',

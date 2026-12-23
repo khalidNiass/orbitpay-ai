@@ -124,7 +124,7 @@ async function getFakeWalletStats(page: Page): Promise<{ signRequests: number }>
 }
 
 async function mockAuthApi(page: Page): Promise<void> {
-  await page.route('http://localhost:4000/api/v1/auth/**', async (route) => {
+  await page.route('**/api/v1/auth/**', async (route) => {
     const request = route.request();
     const origin = request.headers()['origin'] ?? 'http://127.0.0.1:4173';
     const corsHeaders = {
@@ -218,7 +218,7 @@ async function mockPaymentsApi(page: Page) {
   const idempotencyKeys: string[] = [];
   const signedBodies: unknown[] = [];
 
-  await page.route('http://localhost:4000/api/v1/payments/**', async (route) => {
+  await page.route('**/api/v1/payments/**', async (route) => {
     const request = route.request();
     const origin = request.headers()['origin'] ?? 'http://127.0.0.1:4173';
     const corsHeaders = {
@@ -360,6 +360,16 @@ async function mockHorizon(page: Page) {
       });
       return;
     }
+    if (url.pathname === '/ledgers') {
+      await route.fulfill({
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] },
+        }),
+      });
+      return;
+    }
     if (url.pathname.startsWith('/accounts/')) {
       const accountAddress = url.pathname.split('/').pop() ?? TESTNET_ADDRESS;
       await route.fulfill({
@@ -369,6 +379,9 @@ async function mockHorizon(page: Page) {
           id: accountAddress,
           account_id: accountAddress,
           sequence: '1',
+          subentry_count: 0,
+          num_sponsoring: 0,
+          num_sponsored: 0,
           balances: [
             {
               asset_type: 'native',
@@ -399,7 +412,7 @@ test.describe('Send Payment flow', () => {
 
     await expect(page.getByRole('heading', { name: 'Payment details' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Send Payment' })).toBeVisible();
-    await expect(page.locator('.send-balance-row')).toContainText('100.0000000');
+    await expect(page.locator('.send-balance-row')).toContainText('99.0000000');
     await page.getByLabel('Recipient Stellar address').fill(RECIPIENT_ADDRESS);
     await page.getByLabel('Amount').fill('1');
     expect(await getFakeWalletStats(page)).toEqual({ signRequests: 0 });

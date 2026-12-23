@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { createRateLimitMiddleware } from '../../lib/rate-limit.ts';
+import type { RateLimitStore } from '../../lib/rate-limit.ts';
 import { validateRequestQuery } from '../../lib/validation.ts';
 import { createRequireAuth } from '../auth/middleware.ts';
 import type { AuthService, AuthenticatedSession } from '../auth/service.ts';
@@ -9,6 +11,7 @@ import type { TransactionsService } from './service.ts';
 export interface TransactionsRouterOptions {
   readonly service: TransactionsService;
   readonly authService: AuthService;
+  readonly rateLimitStore?: RateLimitStore | null;
 }
 
 const querySchema = z
@@ -38,11 +41,28 @@ function sessionOf(req: { authenticated?: AuthenticatedSession }): Authenticated
 }
 
 export function createTransactionsRouter(options: TransactionsRouterOptions): Router {
-  const { service, authService } = options;
+  const { service, authService, rateLimitStore = null } = options;
   const router = Router();
   const requireAuth = createRequireAuth(authService);
+  const userIdentifier = (req: { authenticated?: { userId: string } }) =>
+    req.authenticated?.userId ?? 'anonymous';
 
-  router.get('/', requireAuth, async (req, res) => {
+  const listLimit = createRateLimitMiddleware({
+    max: 60,
+    windowSeconds: 60,
+    prefix: 'orbitpay:transactions:list:user:',
+    store: rateLimitStore,
+    identifier: userIdentifier,
+  });
+  const detailLimit = createRateLimitMiddleware({
+    max: 60,
+    windowSeconds: 60,
+    prefix: 'orbitpay:transactions:detail:user:',
+    store: rateLimitStore,
+    identifier: userIdentifier,
+  });
+
+  router.get('/', requireAuth, listLimit, async (req, res) => {
     const session = sessionOf(req);
     const query = validateRequestQuery(querySchema, req);
     const result = await service.listTransactions(session, {
@@ -60,7 +80,7 @@ export function createTransactionsRouter(options: TransactionsRouterOptions): Ro
     res.status(200).json(result);
   });
 
-  router.get('/:id', requireAuth, async (req, res) => {
+  router.get('/:id', requireAuth, detailLimit, async (req, res) => {
     const session = sessionOf(req);
     const transaction = await service.getTransaction(session, String(req.params.id));
     res.status(200).json({ transaction });

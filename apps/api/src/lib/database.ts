@@ -44,7 +44,7 @@ function loadCaCertificate(certificatePath: string, required: boolean): string |
     pem = readFileSync(certificatePath, 'utf8');
   } catch (error) {
     if (!required && (error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new Error('Database CA certificate is missing or unreadable.');
+    throw new Error('Database CA certificate is missing or unreadable.', { cause: error });
   }
   try {
     new X509Certificate(pem);

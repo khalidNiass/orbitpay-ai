@@ -94,7 +94,7 @@ export function WalletAuthPanel({
 
       {showAuth && authStatus === 'authenticated' && sessionExpiresAt ? (
         <details className="wallet-auth-details">
-          <summary>{en.wallet.authSessionSummary}</summary>
+          <summary role="button">{en.wallet.authSessionSummary}</summary>
           <p className="wallet-auth-details__row">
             {en.wallet.authSessionExpiresLabel}:{' '}
             <time dateTime={sessionExpiresAt}>{formatFetchedAt(sessionExpiresAt)}</time>

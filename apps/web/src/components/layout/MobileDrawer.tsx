@@ -50,7 +50,7 @@ function MobileDrawerPanel({ onClose }: { onClose: () => void }) {
           <Link className="drawer__home-link" to="/" onClick={onClose}>
             {en.common.backHome}
           </Link>
-          <p>{en.common.previewNotice}</p>
+          <p>{en.common.networkNotice}</p>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+import { Horizon } from '@stellar/stellar-sdk';
 import { resetThemeForTests } from '../stores/themeStore';
 import { useUiStore } from '../stores/uiStore';
 import { useWalletStore } from '../stores/walletStore';
@@ -49,7 +50,18 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   });
 }
 
+// Routes are split with lazy imports, so the first render of a page may wait for
+// a dynamic import to resolve before its content appears.
+configure({ asyncUtilTimeout: 5_000 });
+
 beforeEach(() => {
+  vi.spyOn(Horizon.Server.prototype, 'ledgers').mockReturnValue({
+    order: () => ({
+      limit: () => ({
+        call: async () => ({ records: [{ base_reserve_in_stroops: 5_000_000 }] }),
+      }),
+    }),
+  } as never);
   resetThemeForTests();
   useUiStore.getState().resetUi();
   useWalletStore.getState().resetWallet();

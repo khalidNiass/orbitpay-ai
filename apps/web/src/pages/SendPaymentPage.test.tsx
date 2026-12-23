@@ -318,7 +318,14 @@ function mockPaymentApi(handlers: PaymentApiHandlers = {}) {
 }
 
 function accountWith(balances: readonly { asset_type: string; balance: string }[]): never {
-  return { balances } as never;
+  return {
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: balances.map((line) =>
+      line.asset_type === 'native' ? { selling_liabilities: '0.0000000', ...line } : line,
+    ),
+  } as never;
 }
 
 function renderSendPage(): HTMLElement {
@@ -434,6 +441,28 @@ describe('Send Payment page', () => {
     ).toBeInTheDocument();
     expect(api.calls.filter((call) => call.path === '/api/v1/payments/intents')).toHaveLength(0);
     expect(within(main).queryByRole('heading', { name: 'Review payment' })).not.toBeInTheDocument();
+  });
+
+  it('shows spendable XLM as available and rejects an amount above it', async () => {
+    vi.spyOn(Horizon.Server.prototype, 'loadAccount').mockResolvedValue(
+      accountWith([{ asset_type: 'native', balance: '5.0000000' }]) as never,
+    );
+    const { main, api, user } = await openForm();
+    expect(await within(main).findAllByText('4.0000000')).not.toHaveLength(0);
+
+    await fillValidForm(main, user, { amount: '4.0000001' });
+    await user.click(within(main).getByRole('button', { name: 'Review payment' }));
+    expect(
+      await within(main).findByText('The amount exceeds your available balance.'),
+    ).toBeInTheDocument();
+    expect(api.calls.filter((call) => call.path === '/api/v1/payments/intents')).toHaveLength(0);
+
+    await user.clear(within(main).getByLabelText('Amount'));
+    await user.type(within(main).getByLabelText('Amount'), '3.9999900');
+    await user.click(within(main).getByRole('button', { name: 'Review payment' }));
+    expect(
+      await within(main).findByRole('heading', { name: 'Review payment' }),
+    ).toBeInTheDocument();
   });
 
   it.each([

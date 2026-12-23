@@ -5,9 +5,9 @@ import { LandingHeader } from '../components/landing/LandingHeader';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { HeroDashboardPreview } from '../components/landing/HeroDashboardPreview';
 import { PaymentJourney } from '../components/landing/PaymentJourney';
+import { StringField } from '../components/landing/StringField';
 import { Icon } from '../components/ui';
 import type { IconName } from '../components/ui/Icon';
-import type { CSSProperties } from 'react';
 
 const benefitIcons: readonly IconName[] = ['sparkles', 'shield', 'check'];
 const securityIcons: readonly IconName[] = ['shield', 'lock', 'check'];
@@ -99,6 +99,7 @@ export function LandingPage() {
               <span />
             </div>
           </div>
+          <StringField />
           <div className="container hero__inner">
             <div className="hero__copy">
               <p className="hero__eyebrow">
@@ -145,12 +146,7 @@ export function LandingPage() {
 
             <div className="benefits__grid">
               {en.landing.benefits.items.map((item, index) => (
-                <article
-                  className="benefit-card"
-                  key={item.title}
-                  data-reveal
-                  style={{ '--reveal-delay': `${index * 90}ms` } as CSSProperties}
-                >
+                <article className="benefit-card" key={item.title} data-reveal>
                   <div className="benefit-card__top">
                     <span className="benefit-card__icon">
                       <Icon name={benefitIcons[index] ?? 'sparkles'} size={22} />

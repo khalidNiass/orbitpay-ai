@@ -61,12 +61,13 @@ function createMemoryRateLimitStore() {
 }
 
 function createPreferencesTestApp(options = {}) {
-  const authRepository = createInMemoryAuthRepository();
+  const authRepository = options.authRepository ?? createInMemoryAuthRepository();
   const preferencesRepository =
     options.preferencesRepository ?? createInMemoryUserPreferencesRepository();
   const conversationRepository =
     options.conversationRepository ?? createInMemoryAiConversationRepository();
-  const rateLimitStore = createMemoryRateLimitStore();
+  const rateLimitStore =
+    options.rateLimitStore === undefined ? createMemoryRateLimitStore() : options.rateLimitStore;
   const config = getTestConfig({ APP_ORIGIN });
   const authService = createAuthService({ config, repository: authRepository });
   const service = createUserPreferencesService({
@@ -78,9 +79,16 @@ function createPreferencesTestApp(options = {}) {
     config,
     logger: capture.logger,
     auth: { service: authService, rateLimitStore },
-    users: { service, authService },
+    users: { service, authService, rateLimitStore },
   });
-  return { app, authService, preferencesRepository, conversationRepository, capture };
+  return {
+    app,
+    authService,
+    authRepository,
+    preferencesRepository,
+    conversationRepository,
+    capture,
+  };
 }
 
 function bearer(token) {
@@ -350,4 +358,61 @@ test('successful preference updates do not log preference values', async () => {
   assert.equal(logText.includes('"fiatCurrency":"ZZZ"'), false);
   assert.equal(logText.includes('DARK'), false);
   assert.equal(logText.includes('ZZZ'), false);
+});
+
+test('preferences patch rate limit enforces threshold and identity isolation', async () => {
+  const ctx = createPreferencesTestApp();
+  const wallet = createWallet();
+  const other = createWallet();
+  const token = await authenticate(ctx.app, wallet);
+  const otherToken = await authenticate(ctx.app, other);
+
+  const first = await request(ctx.app)
+    .patch('/api/v1/users/me/preferences')
+    .set(bearer(token))
+    .send({ theme: 'DARK' });
+  assert.equal(first.status, 200);
+
+  for (let i = 0; i < 29; i += 1) {
+    const response = await request(ctx.app)
+      .patch('/api/v1/users/me/preferences')
+      .set(bearer(token))
+      .send({ theme: 'DARK' });
+    assert.equal(response.status, 200);
+  }
+
+  const limited = await request(ctx.app)
+    .patch('/api/v1/users/me/preferences')
+    .set(bearer(token))
+    .send({ theme: 'DARK' });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
+
+  const allowed = await request(ctx.app)
+    .patch('/api/v1/users/me/preferences')
+    .set(bearer(otherToken))
+    .send({ theme: 'DARK' });
+  assert.equal(allowed.status, 200);
+});
+
+test('preferences endpoints reject unauthenticated requests', async () => {
+  const ctx = createPreferencesTestApp();
+  const response = await request(ctx.app).get('/api/v1/users/me/preferences');
+  assert.equal(response.status, 401);
+});
+
+test('preferences rate limit fails closed without a store', async () => {
+  const ctx = createPreferencesTestApp();
+  const wallet = createWallet();
+  const token = await authenticate(ctx.app, wallet);
+  const noStore = createPreferencesTestApp({
+    rateLimitStore: null,
+    authRepository: ctx.authRepository,
+    preferencesRepository: ctx.preferencesRepository,
+  });
+  const response = await request(noStore.app)
+    .get('/api/v1/users/me/preferences')
+    .set(bearer(token));
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error.code, 'RATE_LIMIT_UNAVAILABLE');
 });

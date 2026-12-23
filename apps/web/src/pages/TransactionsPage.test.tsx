@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Horizon } from '@stellar/stellar-sdk';
 import { getAddress, getNetwork, isAllowed, isConnected } from '@stellar/varial-sdk';
@@ -178,7 +178,10 @@ beforeEach(() => {
   mockedGetAddress.mockResolvedValue({ address: TEST_ADDRESS });
   mockedGetNetwork.mockResolvedValue(TESTNET);
   vi.spyOn(Horizon.Server.prototype, 'loadAccount').mockResolvedValue({
-    balances: [{ asset_type: 'native', balance: '100.0000000' }],
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: [{ asset_type: 'native', balance: '100.0000000', selling_liabilities: '0.0000000' }],
   } as never);
 });
 
@@ -355,6 +358,41 @@ describe('Transactions page', () => {
     );
     expect(await within(main).findByText('Showing 1–1 of 1')).toBeInTheDocument();
     expect(window.location.search).toBe('');
+  });
+
+  it('keeps the filter form in step with browser Back and Forward', async () => {
+    const entry = makeEntry({ txHash: HASH_IN });
+    const api = mockTransactionsApi({
+      list: () => ({ status: 200, body: makeListResponse([entry]) }),
+    });
+    const user = userEvent.setup();
+    const main = renderTransactionsPage();
+    await within(main).findByRole('button', {
+      name: new RegExp(`View details for transaction ${HASH_IN}$`),
+    });
+
+    const search = within(main).getByLabelText('Search transactions');
+    await user.type(search, HASH_IN);
+    await user.click(within(main).getByRole('button', { name: 'Apply filters' }));
+    await waitFor(() => expect(window.location.search).toContain(`q=${HASH_IN}`));
+    expect(listCalls(api.calls).at(-1)?.search.get('q')).toBe(HASH_IN);
+
+    await act(async () => {
+      window.history.back();
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(within(main).getByLabelText('Search transactions')).toHaveValue('');
+    expect(listCalls(api.calls).at(-1)?.search.get('q')).toBeNull();
+
+    await act(async () => {
+      window.history.forward();
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    await waitFor(() => expect(window.location.search).toContain(`q=${HASH_IN}`));
+    expect(within(main).getByLabelText('Search transactions')).toHaveValue(HASH_IN);
   });
 
   it('paginates through results and requests the next page', async () => {

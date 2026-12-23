@@ -217,6 +217,35 @@ export function createPrismaAuthRepository(client: PrismaClient): AuthRepository
       return result.count === 1;
     },
 
+    async revokeSessionForRefreshReuse(
+      sessionId: string,
+      event: SecurityEventInput,
+    ): Promise<boolean> {
+      // One transaction: the conditional revocation and the security event commit
+      // together, and only the caller that moved revokedAt from null reports it.
+      return client.$transaction(async (tx) => {
+        const result = await tx.session.updateMany({
+          where: { id: sessionId, revokedAt: null },
+          data: { revokedAt: event.createdAt, revokedReason: 'REFRESH_TOKEN_REUSE' },
+        });
+        if (result.count !== 1) return false;
+        await tx.securityEvent.create({
+          data: {
+            id: randomUUID(),
+            userId: event.userId,
+            type: event.type,
+            severity: event.severity,
+            message: event.message,
+            metadata: event.metadata,
+            ipHash: event.ipHash,
+            requestId: event.requestId,
+            createdAt: event.createdAt,
+          },
+        });
+        return true;
+      });
+    },
+
     async touchSession(sessionId: string, now: Date): Promise<void> {
       await client.session.updateMany({
         where: { id: sessionId, revokedAt: null },

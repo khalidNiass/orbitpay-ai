@@ -48,7 +48,8 @@ function toIntent(record: { [key: string]: unknown }): PaymentIntentRecord {
     memo: r.memo === null ? null : String(r.memo),
     memoType: r.memoType === null ? null : String(r.memoType),
     status: String(r.status) as PaymentStatus,
-    source: 'MANUAL',
+    source: (r.source === 'AI' || r.source === 'PREFILLED' ? r.source : 'MANUAL') as
+      'MANUAL' | 'AI' | 'PREFILLED',
     idempotencyKey: String(r.idempotencyKey),
     payloadHash: String(r.payloadHash),
     warnings: Array.isArray(r.warnings) ? (r.warnings as PaymentIntentRecord['warnings']) : [],
@@ -448,6 +449,12 @@ export function createPrismaPaymentRepository(client: PrismaClient): PaymentRepo
               patch.reservationReleasedAt = input.now;
               patch.committedAt = input.now;
             }
+          } else if (
+            input.reservationAction !== undefined &&
+            intentRow.reservedAmount !== null &&
+            intentRow.reservationReleasedAt === null
+          ) {
+            throw new Error('SPENDING_USAGE_ROW_MISSING');
           }
         }
 
@@ -511,6 +518,17 @@ export function createPrismaPaymentRepository(client: PrismaClient): PaymentRepo
         const updated = await tx.paymentIntent.findUniqueOrThrow({ where: { id: input.intentId } });
         return toIntent(updated);
       });
+    },
+
+    async findExpiredAwaitingApproval(now: Date): Promise<readonly PaymentIntentRecord[]> {
+      const rows = await client.paymentIntent.findMany({
+        where: {
+          status: 'AWAITING_APPROVAL',
+          authorizationExpiresAt: { lte: now },
+        },
+        orderBy: { id: 'asc' },
+      });
+      return rows.map((row) => toIntent(row));
     },
 
     async recordSecurityEvent(input): Promise<void> {

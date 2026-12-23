@@ -1,4 +1,4 @@
-import logoUrl from '../../OrbitPay AI Orbital Fintech Logo.png';
+import logoUrl from '../assets/orbitpay-mark.png';
 import { en } from '../locales/en';
 
 interface BrandProps {

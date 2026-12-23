@@ -81,7 +81,9 @@ function writeLocationFilters(filters: DraftFilters, page: number): void {
   if (page > 1) params.set('page', String(page));
   const query = params.toString();
   const nextUrl = `${window.location.pathname}${query === '' ? '' : `?${query}`}`;
-  window.history.replaceState(null, '', nextUrl);
+  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  if (nextUrl === currentUrl) return;
+  window.history.pushState(null, '', nextUrl);
 }
 
 function isFilterActive(filters: DraftFilters): boolean {
@@ -92,11 +94,6 @@ function isFilterActive(filters: DraftFilters): boolean {
     filters.from !== '' ||
     filters.to !== ''
   );
-}
-
-function shortHash(hash: string): string {
-  if (hash.length <= 18) return hash;
-  return `${hash.slice(0, 10)}…${hash.slice(-6)}`;
 }
 
 function statusTone(status: TransactionStatus): 'success' | 'failed' | 'pending' | 'warning' {
@@ -366,6 +363,18 @@ export function TransactionsPage() {
   useEffect(() => {
     if (status === 'idle') void checkWallet();
   }, [status, checkWallet]);
+
+  // Keep the filter form in step with browser Back and Forward.
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = readLocationFilters();
+      setDraft(next.filters);
+      setApplied(next.filters);
+      setPageNumber(next.page);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || sessionExpiresAt === null) return;
@@ -691,45 +700,54 @@ export function TransactionsPage() {
               onChange={(event) => setDraft({ ...draft, q: event.target.value })}
               containerClassName="tx-filter tx-filter--search"
             />
-            <div className="tx-filter">
-              <span className="field__label">{page.filters.directionLabel}</span>
-              <SegmentedControl
-                label={page.filters.directionLabel}
-                value={draft.direction === '' ? 'ALL' : draft.direction}
-                options={[
-                  { value: 'ALL', label: page.filters.directionAll },
-                  { value: 'SENT', label: page.filters.directionSent },
-                  { value: 'RECEIVED', label: page.filters.directionReceived },
-                ]}
-                onChange={(value) =>
-                  setDraft({
-                    ...draft,
-                    direction: value === 'SENT' || value === 'RECEIVED' ? value : '',
-                  })
-                }
+            <div className="tx-filter-row">
+              <div className="tx-filter tx-filter--direction">
+                <span className="field__label">{page.filters.directionLabel}</span>
+                <SegmentedControl
+                  label={page.filters.directionLabel}
+                  value={draft.direction === '' ? 'ALL' : draft.direction}
+                  options={[
+                    { value: 'ALL', label: page.filters.directionAll },
+                    { value: 'SENT', label: page.filters.directionSent },
+                    { value: 'RECEIVED', label: page.filters.directionReceived },
+                  ]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      direction: value === 'SENT' || value === 'RECEIVED' ? value : '',
+                    })
+                  }
+                />
+              </div>
+              <Select
+                label={page.filters.assetLabel}
+                value={assetValue}
+                options={assetOptions}
+                onChange={(event) => setDraft({ ...draft, asset: event.target.value })}
+                containerClassName="tx-filter tx-filter--asset"
               />
             </div>
-            <Select
-              label={page.filters.assetLabel}
-              value={assetValue}
-              options={assetOptions}
-              onChange={(event) => setDraft({ ...draft, asset: event.target.value })}
-              containerClassName="tx-filter"
-            />
-            <TextField
-              label={page.filters.fromLabel}
-              type="date"
-              value={draft.from}
-              onChange={(event) => setDraft({ ...draft, from: event.target.value })}
-              containerClassName="tx-filter"
-            />
-            <TextField
-              label={page.filters.toLabel}
-              type="date"
-              value={draft.to}
-              onChange={(event) => setDraft({ ...draft, to: event.target.value })}
-              containerClassName="tx-filter"
-            />
+            <details className="tx-more-filters">
+              <summary className="tx-more-filters__summary" role="button">
+                {page.filters.moreFilters}
+              </summary>
+              <div className="tx-more-filters__content">
+                <TextField
+                  label={page.filters.fromLabel}
+                  type="date"
+                  value={draft.from}
+                  onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+                  containerClassName="tx-filter"
+                />
+                <TextField
+                  label={page.filters.toLabel}
+                  type="date"
+                  value={draft.to}
+                  onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+                  containerClassName="tx-filter"
+                />
+              </div>
+            </details>
             <div className="tx-filter__actions">
               <Button type="submit" variant="primary" size="sm">
                 {page.filters.apply}
@@ -758,29 +776,8 @@ export function TransactionsPage() {
                 <dt>{page.summary.received}</dt>
                 <dd className="tabular">{summary?.received ?? 0}</dd>
               </div>
-              <div>
-                <dt>{page.summary.confirmed}</dt>
-                <dd className="tabular">{summary?.confirmed ?? 0}</dd>
-              </div>
             </dl>
-            <div className="tx-summary-badges">
-              {summary !== null && summary.pending > 0 ? (
-                <StatusBadge status="pending">
-                  {page.summary.pending}: {summary.pending}
-                </StatusBadge>
-              ) : null}
-              {summary !== null && summary.unverified > 0 ? (
-                <StatusBadge status="warning">
-                  {page.summary.unverified}: {summary.unverified}
-                </StatusBadge>
-              ) : null}
-              {summary !== null && summary.failed > 0 ? (
-                <StatusBadge status="failed">
-                  {page.summary.failed}: {summary.failed}
-                </StatusBadge>
-              ) : null}
-              {hasActiveFilters ? <Badge variant="info">{page.filters.active}</Badge> : null}
-            </div>
+            {hasActiveFilters ? <Badge variant="info">{page.filters.active}</Badge> : null}
             <div className="tx-summary-meta">
               {list !== null && list.items.length > 0 ? (
                 <span className="tx-range tabular">
@@ -853,7 +850,6 @@ export function TransactionsPage() {
           ) : (
             <Card className="tx-list-card">
               <div className="tx-list-head">
-                <h2>{page.title}</h2>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -892,11 +888,6 @@ export function TransactionsPage() {
                             <time dateTime={entry.createdAt}>
                               {formatFetchedAt(entry.createdAt)}
                             </time>
-                            <span aria-hidden="true"> · </span>
-                            <span>
-                              {page.row.hash}{' '}
-                              <code className="tx-row__hash">{shortHash(entry.txHash)}</code>
-                            </span>
                           </span>
                         </span>
                         <span className="tx-row__amounts">
@@ -907,9 +898,6 @@ export function TransactionsPage() {
                             {entry.amount} {entry.assetCode}
                           </span>
                           <span className="tx-row__badges">
-                            <Badge variant={entry.source === 'ORBITPAY_AI' ? 'info' : 'neutral'}>
-                              {sourceLabel(entry.source)}
-                            </Badge>
                             <StatusBadge status={statusTone(entry.status)}>
                               {statusLabel(entry.status)}
                             </StatusBadge>
@@ -953,7 +941,6 @@ export function TransactionsPage() {
       <header className="page-header tx-header">
         <div className="tx-header__copy">
           <h1>{page.title}</h1>
-          <p className="page-header__description">{page.description}</p>
         </div>
         <div className="tx-header__badges" role="group" aria-label={page.statusRegionLabel}>
           <Badge variant="info" className="tx-network-badge">

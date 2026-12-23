@@ -59,8 +59,8 @@ export function Sidebar() {
       </div>
       <SidebarNav />
       <div className="sidebar__footer">
-        <Badge variant="info">{en.common.phasePreview}</Badge>
-        <p>{en.common.previewNotice}</p>
+        <Badge variant="info">{en.common.testnetBadge}</Badge>
+        <p>{en.common.networkNotice}</p>
       </div>
     </aside>
   );

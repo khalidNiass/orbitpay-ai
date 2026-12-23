@@ -40,7 +40,14 @@ function accountWith(
     asset_issuer?: string;
   }[],
 ): never {
-  return { balances } as never;
+  return {
+    subentry_count: 0,
+    num_sponsoring: 0,
+    num_sponsored: 0,
+    balances: balances.map((line) =>
+      line.asset_type === 'native' ? { selling_liabilities: '0.0000000', ...line } : line,
+    ),
+  } as never;
 }
 
 function renderWalletPage(): HTMLElement {
@@ -97,7 +104,8 @@ describe('Wallet page Freighter flows', () => {
 
     expect(await within(main).findByText(WALLET_ADDRESS)).toBeInTheDocument();
     expect(within(main).getByText('Wallet connected')).toBeInTheDocument();
-    expect(await within(main).findAllByText(/250\.5000000/)).toHaveLength(2);
+    expect(await within(main).findByText(/249\.5000000/)).toBeInTheDocument();
+    expect(within(main).getByText(/250\.5000000/)).toBeInTheDocument();
     expect(within(main).getByText('USDC issuer not approved')).toBeInTheDocument();
     expect(within(main).getByText('Not configured')).toBeInTheDocument();
     expect(within(main).getByText('Freighter / Varial')).toBeInTheDocument();
@@ -122,7 +130,8 @@ describe('Wallet page Freighter flows', () => {
     const main = renderWalletPage();
 
     expect(await within(main).findByText(WALLET_ADDRESS)).toBeInTheDocument();
-    expect(await within(main).findAllByText(/250\.5000000/)).toHaveLength(2);
+    expect(await within(main).findByText(/249\.5000000/)).toBeInTheDocument();
+    expect(within(main).getByText(/250\.5000000/)).toBeInTheDocument();
     expect(mockedRequestAccess).not.toHaveBeenCalled();
   });
 
@@ -136,8 +145,9 @@ describe('Wallet page Freighter flows', () => {
     const main = renderWalletPage();
 
     expect(await within(main).findByText('Loading live Testnet balances…')).toBeInTheDocument();
-    resolveAccount?.(accountWith([{ asset_type: 'native', balance: '1.0000000' }]));
-    expect(await within(main).findAllByText(/1\.0000000/)).toHaveLength(2);
+    resolveAccount?.(accountWith([{ asset_type: 'native', balance: '2.0000000' }]));
+    expect(await within(main).findByText(/1\.0000000/)).toBeInTheDocument();
+    expect(within(main).getByText(/2\.0000000/)).toBeInTheDocument();
   });
 
   it('shows the rejected state when the user rejects wallet access', async () => {
@@ -193,7 +203,7 @@ describe('Wallet page Freighter flows', () => {
     const user = userEvent.setup();
     mockExistingTestnetWallet();
     const main = renderWalletPage();
-    await within(main).findAllByText(/250\.5000000/);
+    await within(main).findByText(/250\.5000000/);
 
     await user.click(within(main).getByRole('button', { name: 'Disconnect' }));
     const toastRegion = screen.getByRole('region', { name: 'Notifications' });

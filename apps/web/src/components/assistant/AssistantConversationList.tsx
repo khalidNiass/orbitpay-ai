@@ -1,7 +1,16 @@
 import { en } from '../../locales/en';
 import type { AiConversationMetadata } from '../../lib/ai/api';
-import { formatFetchedAt } from '../../lib/wallet/format';
 import { Button, EmptyState, ErrorState, Icon, Skeleton } from '../ui';
+
+function formatConversationDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
 
 interface AssistantConversationListProps {
   readonly conversations: readonly AiConversationMetadata[];
@@ -104,7 +113,7 @@ export function AssistantConversationList({
                 >
                   <span className="assistant-conversation__title">{conversation.title}</span>
                   <span className="assistant-conversation__time">
-                    {formatFetchedAt(conversation.updatedAt)}
+                    {formatConversationDate(conversation.updatedAt)}
                   </span>
                 </button>
                 <button

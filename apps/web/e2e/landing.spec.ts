@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalOverflow, screenshotPath, setTheme, waitForImages } from './helpers';
+import {
+  expectNoHorizontalOverflow,
+  expectNoSeriousA11y,
+  screenshotPath,
+  setTheme,
+  waitForImages,
+} from './helpers';
 
 test.describe('Landing page', () => {
   test('shows the focused landing sections without overflow at 320, 360, 375, 390, 430, 768, 1024 and 1440', async ({
@@ -31,13 +37,11 @@ test.describe('Landing page', () => {
       await expect(page.locator('.hero-preview-ambient')).toHaveAttribute('aria-hidden', 'true');
       await expect(
         page.getByRole('img', {
-          name: /Illustrative OrbitPay AI payment workspace preview/,
+          name: /Illustrative OrbitPay AI payment workspace example/,
         }),
       ).toBeVisible();
       await expect(page.locator('#journey .journey-step')).toHaveCount(4);
-      await expect(page.locator('#journey')).toContainText(
-        'These four steps describe the intended product workflow.',
-      );
+      await expect(page.locator('#journey')).toContainText('All four steps run on Stellar Testnet');
       await expect(page.locator('#benefits .benefit-card')).toHaveCount(3);
       await expect(page.locator('#benefits')).toContainText('Designed around the way you pay.');
       await expect(page.locator('#security .security-list__item')).toHaveCount(3);
@@ -45,7 +49,7 @@ test.describe('Landing page', () => {
         'Security features are subject to implementation and verification. No independent security audit is claimed.',
       );
 
-      await expect(page.getByText('Early product preview · Stellar Testnet').first()).toBeVisible();
+      await expect(page.getByText('Stellar Testnet · Mainnet not enabled').first()).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Landing page sections' })).toHaveCount(0);
       const exploreLinks = page.getByRole('link', { name: 'Explore OrbitPay AI' });
       await expect(exploreLinks).toHaveCount(2);
@@ -58,7 +62,7 @@ test.describe('Landing page', () => {
       const footer = page.getByRole('contentinfo');
       await expect(footer).toContainText('How it works');
       await expect(footer).toContainText('Help and Support');
-      await expect(footer).toContainText('Early product preview · Stellar Testnet');
+      await expect(footer).toContainText('Stellar Testnet');
       await expect(footer).not.toContainText('Privacy');
       await expect(footer).not.toContainText('Terms');
 
@@ -282,6 +286,101 @@ test.describe('Landing page', () => {
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(page.locator('.hero__orb').first()).toHaveCSS('animation-name', 'none');
+  });
+
+  test('renders the string field behind the hero and keeps the hero usable', async ({ page }) => {
+    await page.goto('/');
+
+    const field = page.locator('.hero__string-field');
+    await expect(field).toHaveAttribute('aria-hidden', 'true');
+    await expect(field).toHaveCSS('pointer-events', 'none');
+    const canvas = field.locator('canvas');
+    await expect(canvas).toBeVisible();
+    const box = await canvas.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(200);
+    expect(box?.height ?? 0).toBeGreaterThan(200);
+
+    const cta = page.locator('.hero').getByRole('link', { name: 'Explore OrbitPay AI' });
+    const ctaBox = await cta.boundingBox();
+    if (ctaBox === null) throw new Error('Missing hero call to action');
+    const topmost = await page.evaluate(
+      ({ x, y }) => {
+        const element = document.elementFromPoint(x, y);
+        return element?.closest('a')?.textContent?.trim() ?? '';
+      },
+      { x: ctaBox.x + ctaBox.width / 2, y: ctaBox.y + ctaBox.height / 2 },
+    );
+    expect(topmost).toContain('Explore OrbitPay AI');
+
+    const before = await canvas.evaluate((element) => element.toDataURL());
+    await page.mouse.move(ctaBox.x + 40, ctaBox.y - 120);
+    await page.mouse.move(ctaBox.x + 160, ctaBox.y - 80);
+    await page.waitForTimeout(250);
+    const after = await canvas.evaluate((element) => element.toDataURL());
+    expect(after).not.toBe(before);
+
+    await cta.click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('keeps the string field static when reduced motion is requested', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const canvas = page.locator('.hero__string-field canvas');
+    await expect(canvas).toBeVisible();
+
+    const first = await canvas.evaluate((element) => element.toDataURL());
+    await page.mouse.move(240, 220);
+    await page.waitForTimeout(300);
+    const second = await canvas.evaluate((element) => element.toDataURL());
+    expect(second).toBe(first);
+  });
+
+  test('stops the string field loop while the hero is offscreen', async ({ page }) => {
+    await page.goto('/');
+    const canvas = page.locator('.hero__string-field canvas');
+    await expect(canvas).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(400);
+    const first = await canvas.evaluate((element) => element.toDataURL());
+    await page.waitForTimeout(400);
+    const second = await canvas.evaluate((element) => element.toDataURL());
+    expect(second).toBe(first);
+  });
+
+  test('has no serious accessibility violations in light and dark', async ({ page }) => {
+    test.setTimeout(90_000);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto('/');
+      await setTheme(page, theme);
+      await waitForImages(page);
+      await expectNoSeriousA11y(page, `landing ${theme}`);
+    }
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    await waitForImages(page);
+    await expectNoSeriousA11y(page, 'landing mobile');
+  });
+
+  test('keeps the skip link off screen until it receives focus', async ({ page }) => {
+    await page.goto('/');
+    const skipLink = page.locator('.app-shell .skip-link, .skip-link').first();
+    const hiddenBox = await skipLink.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    });
+    expect(hiddenBox.bottom).toBeLessThanOrEqual(0);
+
+    await page.keyboard.press('Tab');
+    await expect(skipLink).toBeFocused();
+    const visibleBox = await skipLink.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    });
+    expect(visibleBox.top).toBeGreaterThanOrEqual(0);
   });
 
   test('skip link is the first keyboard stop and has a visible focus outline', async ({ page }) => {

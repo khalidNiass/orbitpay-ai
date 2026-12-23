@@ -3,7 +3,7 @@ export { AmountInput, AddressInput, Select, TextField } from './FormField';
 export { Button } from './Button';
 export { Card, StatCard } from './Card';
 export { CopyButton } from './CopyButton';
-export { DataTable, Pagination } from './DataTable';
+export { Pagination } from './Pagination';
 export { FeeBreakdown } from './FeeBreakdown';
 export { Icon } from './Icon';
 export { Modal } from './Modal';

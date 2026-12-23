@@ -194,6 +194,7 @@ export function AssistantPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const prefRequestRef = useRef(0);
   const listRequestRef = useRef(0);
@@ -1056,13 +1057,21 @@ export function AssistantPage() {
         <>
           {prefStatus !== 'success' ? renderPreferenceState() : null}
           {prefStatus === 'success' && preferences !== null ? (
-            <div className="assistant-workspace">
-              <aside className="assistant-sidebar" aria-label={copy.sidebar.label}>
-                <div className="assistant-sidebar__head">
-                  <h2>{copy.sidebar.heading}</h2>
-                </div>
-                {conversationList}
-              </aside>
+            <div
+              className={`assistant-workspace${sidebarCollapsed ? ' assistant-workspace--collapsed' : ''}`}
+            >
+              {sidebarCollapsed ? null : (
+                <aside
+                  className="assistant-sidebar"
+                  id="assistant-conversations"
+                  aria-label={copy.sidebar.label}
+                >
+                  <div className="assistant-sidebar__head">
+                    <h2>{copy.sidebar.heading}</h2>
+                  </div>
+                  {conversationList}
+                </aside>
+              )}
 
               <section className="assistant-chat" aria-label={copy.thread.label}>
                 <div className="assistant-chat__bar">
@@ -1076,13 +1085,24 @@ export function AssistantPage() {
                     >
                       {copy.sidebar.open}
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="assistant-desktop-toggle btn--icon"
+                      aria-label={sidebarCollapsed ? copy.sidebar.show : copy.sidebar.hide}
+                      aria-expanded={!sidebarCollapsed}
+                      aria-controls={sidebarCollapsed ? undefined : 'assistant-conversations'}
+                      onClick={() => setSidebarCollapsed((current) => !current)}
+                    >
+                      <Icon name="list" size={16} />
+                    </Button>
                     <div>
                       <h2 className="assistant-chat__title">
                         {selectedConversation?.title ?? copy.thread.newChat}
                       </h2>
                       {selectedConversation !== null ? (
                         <p className="assistant-chat__meta">
-                          {copy.sidebar.label} · {formatFetchedAt(selectedConversation.updatedAt)}
+                          {formatFetchedAt(selectedConversation.updatedAt)}
                         </p>
                       ) : null}
                     </div>
@@ -1130,7 +1150,7 @@ export function AssistantPage() {
                     ref={composerRef}
                     id={composerId}
                     className="assistant-composer__input"
-                    rows={3}
+                    rows={2}
                     value={input}
                     maxLength={AI_MAX_MESSAGE_LENGTH}
                     placeholder={copy.composer.placeholder}

@@ -12,6 +12,8 @@ import {
   generateSessionId,
   hashContextValue,
   hashRefreshToken,
+  parseRefreshToken,
+  refreshTokenHashMatches,
   signAccessToken,
   verifyAccessToken,
 } from './tokens.ts';
@@ -113,6 +115,9 @@ export interface AuthServiceOptions {
   >;
   readonly repository: AuthRepository;
   readonly now?: () => Date;
+  readonly logger?: {
+    readonly error: (...args: readonly unknown[]) => void;
+  };
 }
 
 function iso(date: Date): string {
@@ -148,6 +153,7 @@ function accessExpiry(now: Date, sessionExpiresAt: Date): Date {
 
 export function createAuthService(options: AuthServiceOptions): AuthService {
   const { config, repository } = options;
+  const logger = options.logger;
   const now = options.now ?? (() => new Date());
 
   function assertTestnetEnabled(): void {
@@ -206,6 +212,67 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       at,
     });
     throw apiError('INVALID_SIGNATURE', 'Could not verify the wallet signature.');
+  }
+
+  async function recordRefreshRejection(
+    context: AuthRequestContext,
+    at: Date,
+    reason: string,
+    userId: string | null,
+  ): Promise<never> {
+    await recordEvent({
+      userId,
+      type: 'AUTH_REFRESH_REJECTED',
+      severity: 'WARNING',
+      message: 'Session refresh was rejected.',
+      metadata: { network: 'testnet', reason },
+      context,
+      at,
+    });
+    throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
+  }
+
+  // Reuse of any previously rotated generation revokes the whole session. The
+  // repository commits the revocation and the single reuse event together, so
+  // concurrent reuse cannot produce duplicate events. No token material is
+  // recorded: metadata holds only the network and a fixed reason code.
+  // A failed transaction is logged (redacted) and is NOT reported as a
+  // successful revocation; the external response stays generic.
+  async function recordRefreshReuse(
+    account: AuthSessionAccount,
+    context: AuthRequestContext,
+    at: Date,
+  ): Promise<never> {
+    let revoked = false;
+    try {
+      revoked = await repository.revokeSessionForRefreshReuse(account.session.id, {
+        userId: account.user.id,
+        type: 'AUTH_REFRESH_REUSE',
+        severity: 'CRITICAL',
+        message: 'Refresh token reuse detected; the session was revoked.',
+        metadata: { network: 'testnet', reason: 'refresh_token_reuse' },
+        ipHash: ipHash(context.ip),
+        requestId: context.requestId,
+        createdAt: at,
+      });
+    } catch (error) {
+      // Operational visibility only; never include token or hash material.
+      logger?.error(
+        {
+          err: error instanceof Error ? { name: error.name, message: error.message } : error,
+          sessionId: account.session.id,
+          userId: account.user.id,
+        },
+        'Refresh-token reuse revocation transaction failed.',
+      );
+    }
+    if (!revoked) {
+      logger?.error(
+        { sessionId: account.session.id, userId: account.user.id },
+        'Refresh-token reuse revocation did not revoke the session.',
+      );
+    }
+    throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
   }
 
   return {
@@ -306,7 +373,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       }
 
       const sessionId = generateSessionId();
-      const refreshToken = generateRefreshToken();
+      const refreshToken = generateRefreshToken(sessionId);
       const refreshTokenHash = hashRefreshToken(refreshToken, config.jwtRefreshSecret);
       const sessionExpiresAt = new Date(at.getTime() + SESSION_TTL_MS);
       const session = await repository.createSession({
@@ -369,48 +436,44 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     async refreshSession(refreshToken, context) {
       assertTestnetEnabled();
       const at = now();
-      const currentHash = hashRefreshToken(refreshToken, config.jwtRefreshSecret);
-      const account = await repository.findSessionAccountByRefreshHash(currentHash);
+      const parsed = parseRefreshToken(refreshToken);
+      if (parsed === null) {
+        return recordRefreshRejection(context, at, 'invalid_token', null);
+      }
+      const account = await repository.findSessionAccountById(parsed.sessionId);
       if (account === null) {
-        await recordEvent({
-          userId: null,
-          type: 'AUTH_REFRESH_REJECTED',
-          severity: 'WARNING',
-          message: 'Session refresh was rejected.',
-          metadata: { network: 'testnet', reason: 'unknown_token' },
-          context,
-          at,
-        });
-        throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
+        return recordRefreshRejection(context, at, 'unknown_session', null);
       }
       if (
         account.session.revokedAt !== null ||
         account.session.expiresAt.getTime() <= at.getTime()
       ) {
-        await recordEvent({
-          userId: account.user.id,
-          type: 'AUTH_REFRESH_REJECTED',
-          severity: 'WARNING',
-          message: 'Session refresh was rejected.',
-          metadata: { network: 'testnet', reason: 'revoked_or_expired' },
-          context,
-          at,
-        });
-        throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
+        return recordRefreshRejection(context, at, 'revoked_or_expired', account.user.id);
       }
       if (account.user.status !== 'ACTIVE' || account.session.network !== 'TESTNET') {
         throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
       }
+      // Any token that is not the current generation is a reuse attempt, including
+      // a token rotated away by a concurrent request with the same value.
+      if (
+        !refreshTokenHashMatches(
+          refreshToken,
+          account.session.refreshTokenHash,
+          config.jwtRefreshSecret,
+        )
+      ) {
+        return recordRefreshReuse(account, context, at);
+      }
 
-      const newRefreshToken = generateRefreshToken();
+      const newRefreshToken = generateRefreshToken(account.session.id);
       const newHash = hashRefreshToken(newRefreshToken, config.jwtRefreshSecret);
       const rotated = await repository.rotateRefreshToken(
         account.session.id,
-        currentHash,
+        account.session.refreshTokenHash,
         newHash,
         at,
       );
-      if (!rotated) throw apiError('SESSION_REVOKED', 'Session is no longer valid.');
+      if (!rotated) return recordRefreshReuse(account, context, at);
 
       const accessExpiresAt = accessExpiry(at, account.session.expiresAt);
       const accessToken = signAccessToken(

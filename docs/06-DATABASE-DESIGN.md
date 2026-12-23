@@ -325,7 +325,7 @@ Append-only. A payment is only `Successful` when a verification row has `VERIFIE
 | requestId | String? | |
 | createdAt | DateTime | IDX |
 
-Retention: **1 year** for both tables. Cleanup job runs daily and deletes rows older than 365 days. Neither table stores private keys, recovery phrases, wallet passwords or auth tokens.
+Retention: **1 year** for both tables. The manual purge worker `npm run purge:audit-logs` deletes rows with `createdAt < cutoff` in bounded batches. Dry-run is the default; `--execute` is required for deletion. No scheduler or automatic cleanup is configured. Neither table stores private keys, recovery phrases, wallet passwords or auth tokens. `PaymentEvent`, `TransactionRecord` and `TransactionVerification` are never deleted by this worker.
 
 ### 3.13 Notifications (`DB-013`)
 **Notification**: `id`, `userId`, `type`, `title`, `body`, `readAt?`, `createdAt`, `metadata JSON?`. `IDX(userId, createdAt desc)`.

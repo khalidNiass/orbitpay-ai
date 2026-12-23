@@ -28,7 +28,7 @@ export interface PaymentIntentRecord {
   readonly memo: string | null;
   readonly memoType: string | null;
   readonly status: PaymentStatus;
-  readonly source: 'MANUAL';
+  readonly source: 'MANUAL' | 'AI' | 'PREFILLED';
   readonly idempotencyKey: string;
   readonly payloadHash: string;
   readonly warnings: readonly PaymentWarning[];
@@ -215,6 +215,7 @@ export interface PaymentRepository {
   authorizeAndReserve(input: AuthorizeReserveInput): Promise<AuthorizeReserveResult>;
   markSigned(input: MarkSignedInput): Promise<MarkSignedResult>;
   transition(input: TransitionInput): Promise<PaymentIntentRecord | null>;
+  findExpiredAwaitingApproval(now: Date): Promise<readonly PaymentIntentRecord[]>;
   recordSecurityEvent(input: {
     userId: string | null;
     type: string;

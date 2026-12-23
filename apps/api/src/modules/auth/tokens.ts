@@ -136,12 +136,47 @@ export function verifyAccessToken(
   };
 }
 
-export function generateRefreshToken(): string {
-  return randomBytes(32).toString('base64url');
+// Refresh tokens are self-describing so that reuse of an older rotation can be
+// attributed to its session without a token-history table: rt.<sessionId>.<secret>.
+// Only the HMAC-SHA256 hash of the full token is ever stored.
+export const REFRESH_TOKEN_PREFIX = 'rt';
+const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const REFRESH_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+
+export function generateRefreshToken(sessionId: string): string {
+  return `${REFRESH_TOKEN_PREFIX}.${sessionId}.${randomBytes(32).toString('base64url')}`;
+}
+
+export interface ParsedRefreshToken {
+  readonly sessionId: string;
+}
+
+/** Returns the session a refresh token belongs to, or null for a malformed value. */
+export function parseRefreshToken(token: string): ParsedRefreshToken | null {
+  if (typeof token !== 'string' || token.length === 0 || token.length > 256) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [prefix, sessionId, secret] = parts;
+  if (prefix !== REFRESH_TOKEN_PREFIX) return null;
+  if (sessionId === undefined || !SESSION_ID_PATTERN.test(sessionId)) return null;
+  if (secret === undefined || !REFRESH_SECRET_PATTERN.test(secret)) return null;
+  return { sessionId };
 }
 
 export function hashRefreshToken(token: string, secret: string): string {
   return createHmac('sha256', secret).update(token, 'utf8').digest('hex');
+}
+
+/** Constant-time comparison of a presented token against a stored hash. */
+export function refreshTokenHashMatches(
+  token: string,
+  storedHash: string,
+  secret: string,
+): boolean {
+  const expected = Buffer.from(storedHash, 'utf8');
+  const actual = Buffer.from(hashRefreshToken(token, secret), 'utf8');
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
 }
 
 export function hashContextValue(value: string | undefined, secret: string): string | null {

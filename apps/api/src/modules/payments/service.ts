@@ -12,6 +12,7 @@ import type { HorizonAccount, HorizonClient } from '../stellar/horizon.ts';
 import { decodeSignedPaymentTransaction } from '../stellar/xdr.ts';
 import { DEFAULT_LIMITS, validatePaymentFields } from './draft-validation.ts';
 import { formatStroops, normalizeAmount, parseStroops, utcDateKey, utcDateValue } from './money.ts';
+import { calculateSpendableXlm } from './xlm-balance.ts';
 import type {
   PaymentIntentRecord,
   PaymentRepository,
@@ -37,6 +38,7 @@ export interface PrepareIntentInput {
   readonly recipient: string;
   readonly assetCode: string;
   readonly amount: string;
+  readonly source?: 'MANUAL' | 'AI' | 'PREFILLED' | undefined;
 }
 
 export interface SubmittedInput {
@@ -247,6 +249,15 @@ export function createPaymentsService(options: PaymentsServiceOptions): Payments
     } catch {
       throw apiError('NETWORK_UNAVAILABLE', 'Stellar Testnet is temporarily unavailable.');
     }
+  }
+
+  async function requireSpendableXlm(sourceAccount: HorizonAccount): Promise<bigint> {
+    return horizonCall(async () => {
+      const baseReserveStroops = await horizon.getBaseReserveStroops();
+      const balance = calculateSpendableXlm(sourceAccount, baseReserveStroops);
+      if (balance === null) throw new Error('invalid_xlm_balance_data');
+      return balance.spendableStroops;
+    });
   }
 
   async function recordEvent(
@@ -733,29 +744,31 @@ export function createPaymentsService(options: PaymentsServiceOptions): Payments
         );
       }
       const amountStroops = parseStroops(normalizedAmount);
-      const balanceStroops = sourceAssetBalance;
-      if (amountStroops === null || balanceStroops === null || balanceStroops < amountStroops) {
+      if (amountStroops === null) {
+        throw apiError('AMOUNT_INVALID', 'Enter a positive amount with up to 7 decimal places.');
+      }
+      if (
+        asset.code === 'USDC' &&
+        (sourceAssetBalance === null || sourceAssetBalance < amountStroops)
+      ) {
         throw apiError('INSUFFICIENT_BALANCE', 'The amount exceeds your available balance.');
       }
 
       const baseFee = await horizonCall(() => horizon.getBaseFeeStroops());
       const feeStroops = baseFee >= 100 ? baseFee : 100;
+      const spendableXlmStroops = await requireSpendableXlm(sourceAccount);
       if (asset.code === 'XLM') {
-        if (balanceStroops < amountStroops + BigInt(feeStroops)) {
+        if (spendableXlmStroops < amountStroops + BigInt(feeStroops)) {
           throw apiError(
             'INSUFFICIENT_BALANCE',
-            'The amount plus network fee exceeds your XLM balance.',
+            'The amount plus network fee exceeds your available XLM balance.',
           );
         }
-      } else {
-        const xlmBalance = findBalance(sourceAccount, {
-          code: 'XLM',
-          issuer: null,
-          assetKey: 'XLM',
-        });
-        if (xlmBalance === null || xlmBalance < BigInt(feeStroops)) {
-          throw apiError('INSUFFICIENT_BALANCE', 'Your XLM balance cannot cover the network fee.');
-        }
+      } else if (spendableXlmStroops < BigInt(feeStroops)) {
+        throw apiError(
+          'INSUFFICIENT_BALANCE',
+          'Your available XLM balance cannot cover the network fee.',
+        );
       }
 
       const { limit, usedDefault } = await ensureLimit(auth, asset, at);
@@ -811,7 +824,7 @@ export function createPaymentsService(options: PaymentsServiceOptions): Payments
         memo: null,
         memoType: null,
         status: 'PREPARED',
-        source: 'MANUAL',
+        source: input.source === 'AI' || input.source === 'PREFILLED' ? input.source : 'MANUAL',
         idempotencyKey,
         payloadHash: hash,
         warnings,
@@ -842,7 +855,7 @@ export function createPaymentsService(options: PaymentsServiceOptions): Payments
           paymentIntentId: intent.id,
           fromStatus: null,
           toStatus: 'PREPARED',
-          actor: 'USER',
+          actor: input.source === 'AI' ? 'AI' : 'USER',
           metadata: { assetCode: asset.code, feeStroops },
           createdAt: at,
         },
@@ -912,27 +925,26 @@ export function createPaymentsService(options: PaymentsServiceOptions): Payments
       if (sourceAccount === null) {
         throw apiError('INSUFFICIENT_BALANCE', 'Your Stellar Testnet account was not found.');
       }
-      const balance = findBalance(sourceAccount, asset);
       const amount = parseStroops(intent.amount) ?? 0n;
       const fee = BigInt(intent.feeStroops ?? 0);
-      if (balance === null || balance < amount) {
-        throw apiError('INSUFFICIENT_BALANCE', 'The amount exceeds your available balance.');
+      if (asset.code === 'USDC') {
+        const balance = findBalance(sourceAccount, asset);
+        if (balance === null || balance < amount) {
+          throw apiError('INSUFFICIENT_BALANCE', 'The amount exceeds your available balance.');
+        }
       }
-      if (asset.code === 'XLM' && balance < amount + fee) {
+      const spendableXlmStroops = await requireSpendableXlm(sourceAccount);
+      if (asset.code === 'XLM' && spendableXlmStroops < amount + fee) {
         throw apiError(
           'INSUFFICIENT_BALANCE',
-          'The amount plus network fee exceeds your XLM balance.',
+          'The amount plus network fee exceeds your available XLM balance.',
         );
       }
-      if (asset.code === 'USDC') {
-        const xlmBalance = findBalance(sourceAccount, {
-          code: 'XLM',
-          issuer: null,
-          assetKey: 'XLM',
-        });
-        if (xlmBalance === null || xlmBalance < fee) {
-          throw apiError('INSUFFICIENT_BALANCE', 'Your XLM balance cannot cover the network fee.');
-        }
+      if (asset.code === 'USDC' && spendableXlmStroops < fee) {
+        throw apiError(
+          'INSUFFICIENT_BALANCE',
+          'Your available XLM balance cannot cover the network fee.',
+        );
       }
       const { limit } = await ensureLimit(auth, asset, at);
       const usageDate = utcDateValue(utcDateKey(at));

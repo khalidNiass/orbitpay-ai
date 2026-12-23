@@ -199,6 +199,21 @@ export function createInMemoryAuthRepository(): AuthRepository & {
       return true;
     },
 
+    async revokeSessionForRefreshReuse(
+      sessionId: string,
+      event: SecurityEventInput,
+    ): Promise<boolean> {
+      const session = sessions.get(sessionId);
+      if (!session || session.revokedAt !== null) return false;
+      sessions.set(sessionId, {
+        ...session,
+        revokedAt: event.createdAt,
+        revokedReason: 'REFRESH_TOKEN_REUSE',
+      });
+      securityEventsList.push(event);
+      return true;
+    },
+
     async touchSession(sessionId: string, now: Date): Promise<void> {
       const session = sessions.get(sessionId);
       if (!session || session.revokedAt !== null) return;

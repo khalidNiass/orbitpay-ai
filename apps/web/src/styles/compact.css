@@ -1,0 +1,1108 @@
+/*
+ * Compact authenticated UI.
+ *
+ * Scoped to `.app-main` so the public landing page keeps its own scale.
+ * The rules here tighten spacing, type and controls for the signed-in pages
+ * and turn bulky cards into compact rows.
+ */
+
+/* Shared scale */
+.app-main {
+  padding-block: 20px 36px;
+}
+
+.app-main .app-content {
+  gap: 16px;
+}
+
+.app-main .page-shell {
+  gap: 16px;
+}
+
+.app-main .page-header {
+  gap: 2px;
+  max-width: 62ch;
+}
+
+.app-main .page-shell > .page-header h1,
+.app-main .page-header h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.app-main .page-header__description {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.app-main h2 {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.app-main h3 {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.app-main p {
+  line-height: 1.5;
+}
+
+/* Cards */
+.app-main .card {
+  padding: 16px 18px;
+  border-radius: 12px;
+}
+
+.app-main .card__header {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.app-main .card__title {
+  font-size: 1rem;
+}
+
+.app-main .card__description {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+}
+
+/* Controls */
+.app-main .btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  gap: 6px;
+}
+
+.app-main .btn--sm {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+.app-main .btn--md {
+  min-height: 34px;
+  padding: 6px 12px;
+}
+
+.app-main .btn--lg {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+}
+
+.app-main .btn--icon {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+}
+
+.app-main .badge {
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 0.6875rem;
+}
+
+.app-main .field__label {
+  font-size: 0.8125rem;
+}
+
+.app-main .field__input {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+
+.app-main .field__hint,
+.app-main .field__error {
+  font-size: 0.75rem;
+}
+
+@media (max-width: 639px) {
+  .app-main .btn,
+  .app-main .btn--md,
+  .app-main .btn--lg {
+    min-height: 40px;
+  }
+
+  .app-main .btn--sm {
+    min-height: 32px;
+  }
+
+  .app-main .field__input {
+    min-height: 40px;
+  }
+}
+
+/* Overview */
+.app-main .dashboard-overview {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
+}
+
+.app-main .dashboard-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.app-main .dashboard-header {
+  gap: 8px 16px;
+}
+
+.app-main .dashboard-hero-card {
+  gap: 10px;
+  padding: 20px;
+  border-radius: 14px;
+}
+
+.app-main .dashboard-hero-card__title {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+}
+
+.app-main .dashboard-hero-card__amount {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.app-main .dashboard-hero-card__amount--unavailable {
+  font-size: 1.5rem;
+}
+
+.app-main .dashboard-hero-card__unit {
+  font-size: 0.9375rem;
+}
+
+.app-main .dashboard-hero-card__amount-skeleton {
+  height: 34px;
+}
+
+.app-main .dashboard-hero-card__note {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-hero-card__footer {
+  padding-top: 10px;
+}
+
+.app-main .dashboard-account-card {
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.app-main .dashboard-account-card__header h2 {
+  font-size: 0.9375rem;
+}
+
+.app-main .dashboard-account-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.app-main .dashboard-account-details > div,
+.app-main .wallet-account-details > div {
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: none;
+}
+
+.app-main .dashboard-account-details dt {
+  font-size: 0.75rem;
+}
+
+.app-main .dashboard-account-details dd {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-section-header {
+  gap: 2px;
+}
+
+.app-main .dashboard-section-header h2 {
+  font-size: 1.0625rem;
+}
+
+.app-main .dashboard-section-header p {
+  font-size: 0.8125rem;
+}
+
+/* Assets become two compact rows instead of two large cards. */
+.app-main .dashboard-assets {
+  gap: 10px;
+}
+
+.app-main .dashboard-assets__grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.app-main .dashboard-asset-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.app-main .dashboard-asset-card__top {
+  align-items: center;
+  gap: 10px;
+}
+
+.app-main .dashboard-asset-card__identity {
+  gap: 10px;
+}
+
+.app-main .dashboard-asset-icon {
+  width: 30px;
+  height: 30px;
+  font-size: 0.6875rem;
+  border-radius: 8px;
+}
+
+.app-main .dashboard-asset-card__symbol {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-asset-card__name {
+  font-size: 0.75rem;
+}
+
+.app-main .dashboard-asset-card__value {
+  font-size: 1.0625rem;
+}
+
+.app-main .dashboard-asset-card__unit {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-asset-card__empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.app-main .dashboard-asset-card__value {
+  justify-self: end;
+  text-align: right;
+}
+
+/* Send and Receive sit beside the balance, small links below them. */
+.app-main .dashboard-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+.app-main .dashboard-actions__primary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-main .dashboard-actions__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.app-main .dashboard-actions__button {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+}
+
+.app-main .dashboard-actions__meta {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.app-main .dashboard-actions__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.app-main .dashboard-actions__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-main .dashboard-actions__link:hover {
+  color: var(--accent-text);
+}
+
+/* Recent activity */
+.app-main .dashboard-activity {
+  gap: 8px;
+}
+
+.app-main .dashboard-activity-card {
+  padding: 4px 6px;
+}
+
+.app-main .dashboard-activity-empty {
+  gap: 6px;
+  padding: 18px 8px 14px;
+}
+
+.app-main .dashboard-activity-empty__icon {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 2px;
+}
+
+.app-main .dashboard-activity-empty h3 {
+  font-size: 0.9375rem;
+}
+
+.app-main .dashboard-activity-empty p {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-activity-row {
+  gap: 10px;
+  padding: 8px 8px;
+  border-radius: 8px;
+}
+
+.app-main .dashboard-activity-row__icon {
+  width: 26px;
+  height: 26px;
+}
+
+.app-main .dashboard-activity-row__title {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-activity-row__meta {
+  font-size: 0.75rem;
+}
+
+.app-main .dashboard-activity-row__amount {
+  font-size: 0.8125rem;
+}
+
+.app-main .dashboard-activity__updated {
+  padding: 4px 8px 6px;
+  font-size: 0.6875rem;
+}
+
+@media (max-width: 1023px) {
+  .app-main .dashboard-overview,
+  .app-main .dashboard-primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-main .dashboard-actions__primary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+}
+
+@media (max-width: 639px) {
+  .app-main .dashboard-account-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-main .dashboard-actions {
+    padding: 12px;
+  }
+
+  .app-main .dashboard-actions__primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-main .dashboard-actions__meta {
+    text-align: left;
+  }
+
+  .app-main .dashboard-actions__link {
+    min-height: 40px;
+  }
+}
+
+/* Transaction history */
+.app-main .tx-page {
+  gap: 14px;
+}
+
+.app-main .tx-content {
+  gap: 10px;
+}
+
+.app-main .tx-filter-card {
+  padding: 12px 14px;
+}
+
+.app-main .tx-filters {
+  gap: 8px;
+}
+
+.app-main .tx-filter-row {
+  gap: 8px;
+}
+
+.app-main .tx-more-filters {
+  padding: 6px 10px;
+}
+
+.app-main .tx-more-filters__summary {
+  font-size: 0.75rem;
+}
+
+.app-main .tx-more-filters__content {
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.app-main .tx-summary-bar {
+  padding: 10px 12px;
+}
+
+.app-main .tx-summary {
+  gap: 16px;
+}
+
+.app-main .tx-summary dd {
+  font-size: 1rem;
+}
+
+.app-main .tx-list-head {
+  padding: 10px 12px;
+}
+
+.app-main .tx-row {
+  padding: 6px 12px;
+}
+
+.app-main .tx-row__main {
+  gap: 10px;
+  padding: 6px 4px;
+  min-height: 48px;
+}
+
+.app-main .tx-row__icon {
+  width: 28px;
+  height: 28px;
+}
+
+.app-main .tx-row__title {
+  font-size: 0.8125rem;
+}
+
+.app-main .tx-row__meta {
+  font-size: 0.75rem;
+}
+
+.app-main .tx-row__amount {
+  font-size: 0.8125rem;
+}
+
+.app-main .tx-pagination {
+  padding: 8px 12px;
+}
+
+/* Wallet */
+.app-main .wallet-overview {
+  gap: 12px;
+}
+
+.app-main .wallet-hero-card {
+  gap: 10px;
+  padding: 20px;
+  border-radius: 14px;
+}
+
+.app-main .wallet-hero-card__amount {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.app-main .wallet-hero-card__unit {
+  font-size: 0.9375rem;
+}
+
+.app-main .wallet-hero-card__note,
+.app-main .wallet-hero-card__footer {
+  font-size: 0.8125rem;
+}
+
+.app-main .wallet-assets__grid {
+  gap: 8px;
+}
+
+.app-main .wallet-asset-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.app-main .wallet-asset-card__top {
+  align-items: center;
+}
+
+.app-main .wallet-asset-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 0.6875rem;
+}
+
+.app-main .wallet-asset-card__value {
+  font-size: 1.0625rem;
+}
+
+.app-main .wallet-asset-card__unit {
+  font-size: 0.8125rem;
+}
+
+.app-main .wallet-asset-card__value {
+  justify-self: end;
+  text-align: right;
+}
+
+.app-main .wallet-asset-card__note,
+.app-main .wallet-asset-card__empty-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.app-main .wallet-account-card {
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.app-main .wallet-account-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.app-main .wallet-account-address {
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.app-main .wallet-account-details dt {
+  font-size: 0.75rem;
+}
+
+.app-main .wallet-account-details dd {
+  font-size: 0.8125rem;
+}
+
+.app-main .wallet-actions {
+  gap: 8px;
+}
+
+@media (max-width: 1023px) {
+  .app-main .wallet-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .app-main .wallet-account-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* AI assistant */
+.app-main .assistant-page {
+  gap: 12px;
+}
+
+.app-main .assistant-workspace {
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.app-main .assistant-workspace--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-main .assistant-sidebar,
+.app-main .assistant-chat {
+  border-radius: 12px;
+}
+
+/* Collapse toggle: desktop only, the mobile toggle opens the drawer. */
+.app-main .assistant-desktop-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.app-main .assistant-chat__bar {
+  gap: 8px 12px;
+  padding: 8px 12px;
+}
+
+.app-main .assistant-chat__title {
+  font-size: 0.875rem;
+}
+
+.app-main .assistant-chat__meta {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+/* Conversation sidebar */
+.app-main .assistant-sidebar {
+  padding: 12px;
+}
+
+.app-main .assistant-sidebar__head {
+  padding-bottom: 8px;
+}
+
+.app-main .assistant-sidebar__head h2 {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-main .assistant-sidebar__inner {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.app-main .assistant-conversation-list {
+  gap: 2px;
+}
+
+.app-main .assistant-conversation {
+  border-radius: 8px;
+}
+
+.app-main .assistant-conversation--active {
+  border-color: transparent;
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.app-main .assistant-conversation__select {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.app-main .assistant-conversation__title {
+  flex: 1;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.app-main .assistant-conversation__time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-conversation__delete {
+  width: 28px;
+  min-height: 28px;
+}
+
+@media (min-width: 1024px) {
+  .app-main .assistant-conversation__delete {
+    width: 32px;
+    min-height: 32px;
+  }
+}
+
+/* Thread: welcome, messages and composer share one centred column. */
+.app-main .assistant-thread__scroll {
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.app-main .assistant-messages,
+.app-main .assistant-empty,
+.app-main .assistant-thread__earlier {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.app-main .assistant-messages {
+  gap: 10px;
+}
+
+.app-main .assistant-empty {
+  gap: 12px;
+}
+
+.app-main .assistant-empty .empty-state {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-main .assistant-empty .empty-state__icon {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+}
+
+.app-main .assistant-empty .empty-state__title {
+  font-size: 1.125rem;
+}
+
+.app-main .assistant-empty .empty-state__description {
+  max-width: 44ch;
+  font-size: 0.8125rem;
+}
+
+.app-main .assistant-suggestions {
+  max-width: 640px;
+}
+
+.app-main .assistant-suggestions__label {
+  margin-bottom: 6px;
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-suggestions__list {
+  gap: 6px;
+}
+
+.app-main .assistant-suggestion {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+
+/* Messages: flat assistant blocks, soft user bubble. */
+.app-main .assistant-message {
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.app-main .assistant-message--assistant {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.app-main .assistant-message--user {
+  padding: 9px 13px;
+  border-color: transparent;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent-soft);
+}
+
+.app-main .assistant-message__meta {
+  gap: 6px;
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-message__time {
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-message__safety {
+  padding: 2px 7px;
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-message__text {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.app-main .assistant-typing {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 0.75rem;
+}
+
+/* Composer anchored at the bottom of the chat area. */
+.app-main .assistant-composer {
+  gap: 6px;
+  padding: 10px 14px 12px;
+}
+
+.app-main .assistant-composer > * {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.app-main .assistant-composer__label {
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-composer__input {
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 0.875rem;
+}
+
+.app-main .assistant-composer__hint,
+.app-main .assistant-composer__counter {
+  font-size: 0.6875rem;
+}
+
+.app-main .assistant-send-error {
+  margin: 8px 14px 0;
+}
+
+@media (max-width: 1023px) {
+  .app-main .assistant-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-main .assistant-desktop-toggle {
+    display: none;
+  }
+}
+
+/* Send payment */
+.app-main .send-content {
+  gap: 12px;
+  align-items: center;
+}
+
+.app-main .send-layout {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.app-main .send-card {
+  padding: 18px;
+  border-radius: 12px;
+}
+
+.app-main .send-form {
+  gap: 10px;
+}
+
+.app-main .send-balance-row {
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.app-main .send-balance-row__value {
+  font-size: 1rem;
+}
+
+.app-main .send-available__value {
+  font-size: 1.25rem;
+}
+
+.app-main .send-steps {
+  gap: 6px;
+}
+
+.app-main .send-step__number {
+  width: 22px;
+  height: 22px;
+  font-size: 0.6875rem;
+}
+
+.app-main .send-step__label {
+  font-size: 0.75rem;
+}
+
+.app-main .send-details {
+  gap: 6px;
+}
+
+@media (max-width: 1023px) {
+  .app-main .send-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Settings, security and support use compact grouped rows. */
+.app-main .settings-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.app-main .settings-grid__wide {
+  grid-column: 1 / -1;
+}
+
+.app-main .security-page .security-grid,
+.app-main .support-page .support-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.app-main .security-grid__wide,
+.app-main .support-grid__wide {
+  grid-column: auto;
+}
+
+@media (max-width: 767px) {
+  .app-main .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.app-main .settings-preference__row {
+  gap: 12px;
+}
+
+.app-main .settings-note,
+.app-main .security-card__block p,
+.app-main .support-page .settings-note {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.app-main .settings-connect {
+  gap: 12px;
+  padding: 12px;
+}
+
+.app-main .settings-connect h3 {
+  font-size: 0.875rem;
+}
+
+.app-main .settings-static {
+  gap: 2px;
+}
+
+.app-main .security-card__block {
+  gap: 8px;
+}
+
+.app-main .check-list {
+  gap: 6px;
+}
+
+.app-main .check-list li {
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.app-main .support-faq {
+  gap: 0;
+}
+
+.app-main .support-faq__item {
+  padding: 10px 0;
+}
+
+.app-main .support-faq__item dt {
+  font-size: 0.8125rem;
+}
+
+.app-main .support-faq__item dd {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.app-main .support-faq__item + .support-faq__item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Expandable FAQ row */
+.app-main .faq-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.app-main .faq-row:first-child {
+  border-top: 0;
+}
+
+.app-main .faq-row__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-main .faq-row__summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-main .faq-row__summary svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform var(--motion-micro) var(--motion-ease);
+}
+
+.app-main .faq-row[open] .faq-row__summary svg {
+  transform: rotate(180deg);
+}
+
+.app-main .faq-row__body {
+  margin: 0;
+  padding: 0 2px 10px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 639px) {
+  .app-main .card {
+    padding: 14px;
+  }
+
+  .app-main .page-shell {
+    gap: 14px;
+  }
+}

@@ -83,6 +83,9 @@ function fakeHorizon() {
     async getBaseFeeStroops() {
       return 100;
     },
+    async getBaseReserveStroops() {
+      return 5_000_000;
+    },
     async getLatestLedger() {
       return 1234;
     },

@@ -116,6 +116,9 @@ function createFakeHorizon() {
     async getBaseFeeStroops() {
       return 100;
     },
+    async getBaseReserveStroops() {
+      return 5_000_000;
+    },
     async getLatestLedger() {
       if (state.failLatest) throw new Error('horizon_down');
       return state.latestLedger;
@@ -140,7 +143,8 @@ function createTransactionsTestApp(options = {}) {
   const transactionRepository =
     options.transactionRepository ?? createInMemoryTransactionRepository();
   const horizon = options.horizon ?? createFakeHorizon();
-  const rateLimitStore = createMemoryRateLimitStore();
+  const rateLimitStore =
+    options.rateLimitStore === undefined ? createMemoryRateLimitStore() : options.rateLimitStore;
   const config = getTestConfig({ APP_ORIGIN, ...(options.env ?? {}) });
   const authService = createAuthService({ config, repository: authRepository });
   const transactionsService = createTransactionsService({
@@ -153,7 +157,7 @@ function createTransactionsTestApp(options = {}) {
     config,
     logger: capture.logger,
     auth: { service: authService, rateLimitStore },
-    transactions: { service: transactionsService, authService },
+    transactions: { service: transactionsService, authService, rateLimitStore },
   });
   return { app, authService, authRepository, transactionRepository, horizon, config };
 }
@@ -1096,4 +1100,47 @@ test('transaction details match Horizon, label verified OrbitPay records and rej
     .get(`/api/v1/transactions/${tx.hash}:0`)
     .set(bearer(otherToken));
   assert.equal(foreign.status, 404);
+});
+
+test('transactions list is rate limited per user and allows other users', async () => {
+  const ctx = createTransactionsTestApp();
+  const wallet = createWallet();
+  const other = createWallet();
+  const token = await authenticate(ctx.app, wallet);
+  const otherToken = await authenticate(ctx.app, other);
+
+  const first = await request(ctx.app).get('/api/v1/transactions').set(bearer(token));
+  assert.equal(first.status, 200);
+
+  for (let i = 0; i < 59; i += 1) {
+    const response = await request(ctx.app).get('/api/v1/transactions').set(bearer(token));
+    assert.equal(response.status, 200);
+  }
+
+  const limited = await request(ctx.app).get('/api/v1/transactions').set(bearer(token));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
+
+  const allowed = await request(ctx.app).get('/api/v1/transactions').set(bearer(otherToken));
+  assert.equal(allowed.status, 200);
+});
+
+test('transactions list rejects unauthenticated requests before rate limiting', async () => {
+  const ctx = createTransactionsTestApp();
+  const response = await request(ctx.app).get('/api/v1/transactions');
+  assert.equal(response.status, 401);
+});
+
+test('transactions rate limit fails closed without a store', async () => {
+  const ctx = createTransactionsTestApp();
+  const wallet = createWallet();
+  const token = await authenticate(ctx.app, wallet);
+  const noStore = createTransactionsTestApp({
+    rateLimitStore: null,
+    authRepository: ctx.authRepository,
+    transactionRepository: ctx.transactionRepository,
+  });
+  const response = await request(noStore.app).get('/api/v1/transactions').set(bearer(token));
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error.code, 'RATE_LIMIT_UNAVAILABLE');
 });

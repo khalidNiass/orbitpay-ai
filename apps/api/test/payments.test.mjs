@@ -68,13 +68,22 @@ function createFakeHorizon() {
   const transactions = new Map();
   const state = {
     baseFee: 100,
+    baseReserve: 5_000_000,
     latestLedger: 1000,
     failFees: false,
+    failBaseReserve: false,
     failTransactions: false,
   };
   function setAccount(address, xlmBalance, options = {}) {
     const balances = [
-      { assetType: 'native', assetCode: undefined, assetIssuer: undefined, balance: xlmBalance },
+      {
+        assetType: 'native',
+        assetCode: undefined,
+        assetIssuer: undefined,
+        balance: xlmBalance,
+        sellingLiabilities:
+          'sellingLiabilities' in options ? options.sellingLiabilities : '0.0000000',
+      },
     ];
     if (options.usdcIssuer) {
       balances.push({
@@ -82,9 +91,16 @@ function createFakeHorizon() {
         assetCode: 'USDC',
         assetIssuer: options.usdcIssuer,
         balance: options.usdcBalance ?? '50.0000000',
+        sellingLiabilities: '0.0000000',
       });
     }
-    accounts.set(address, { sequence: options.sequence ?? '1', balances });
+    accounts.set(address, {
+      sequence: options.sequence ?? '1',
+      subentryCount: 'subentryCount' in options ? options.subentryCount : 0,
+      numSponsoring: 'numSponsoring' in options ? options.numSponsoring : 0,
+      numSponsored: 'numSponsored' in options ? options.numSponsored : 0,
+      balances,
+    });
   }
   return {
     accounts,
@@ -97,6 +113,10 @@ function createFakeHorizon() {
     async getBaseFeeStroops() {
       if (state.failFees) throw new Error('horizon_down');
       return state.baseFee;
+    },
+    async getBaseReserveStroops() {
+      if (state.failBaseReserve) throw new Error('horizon_down');
+      return state.baseReserve;
     },
     async getLatestLedger() {
       return state.latestLedger;
@@ -787,6 +807,149 @@ test('configured USDC issuer is allowlisted and wrong issuer or missing trustlin
   assert.equal(unsupported.status, 400);
   assert.equal(unsupported.body.error.code, 'UNSUPPORTED_ASSET');
   void wrongIssuer;
+});
+
+test('XLM spendable balance covers amount plus fee exactly and rejects one stroop over in prepare and authorize', async () => {
+  const ctx = createPaymentsTestApp({ env: enabledEnv });
+  const wallet = createWallet();
+  const recipient = createWallet();
+  ctx.horizon.setAccount(wallet.address, '5.0000000', {
+    sellingLiabilities: '0.5000000',
+  });
+  ctx.horizon.setAccount(recipient.address, '5.0000000');
+  const token = await authenticate(ctx.app, wallet);
+
+  const exact = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '3.4999900' },
+    '77777777-7777-4777-8777-777777777771',
+  );
+  assert.equal(exact.status, 201);
+  await request(ctx.app)
+    .post(`/api/v1/payments/intents/${exact.body.intent.id}/authorize`)
+    .set(bearer(token))
+    .expect(200);
+
+  const oneStroopOver = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '3.4999901' },
+    '77777777-7777-4777-8777-777777777772',
+  );
+  assert.equal(oneStroopOver.status, 400);
+  assert.equal(oneStroopOver.body.error.code, 'INSUFFICIENT_BALANCE');
+
+  const recheck = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '3.4999900' },
+    '77777777-7777-4777-8777-777777777773',
+  );
+  assert.equal(recheck.status, 201);
+  ctx.horizon.setAccount(wallet.address, '5.0000000', {
+    sellingLiabilities: '0.5000001',
+  });
+  const authorizeChanged = await request(ctx.app)
+    .post(`/api/v1/payments/intents/${recheck.body.intent.id}/authorize`)
+    .set(bearer(token));
+  assert.equal(authorizeChanged.status, 400);
+  assert.equal(authorizeChanged.body.error.code, 'INSUFFICIENT_BALANCE');
+});
+
+test('XLM reserve checks fail closed when selling liabilities or base reserve data is unavailable', async () => {
+  const ctx = createPaymentsTestApp({ env: enabledEnv });
+  const wallet = createWallet();
+  const recipient = createWallet();
+  ctx.horizon.setAccount(wallet.address, '5.0000000', {
+    sellingLiabilities: null,
+  });
+  ctx.horizon.setAccount(recipient.address, '5.0000000');
+  const token = await authenticate(ctx.app, wallet);
+
+  const missingLiability = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '1' },
+    '88888888-8888-4888-8888-888888888881',
+  );
+  assert.equal(missingLiability.status, 503);
+  assert.equal(missingLiability.body.error.code, 'NETWORK_UNAVAILABLE');
+
+  ctx.horizon.setAccount(wallet.address, '5.0000000');
+  ctx.horizon.state.failBaseReserve = true;
+  const missingReserve = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '1' },
+    '88888888-8888-4888-8888-888888888882',
+  );
+  assert.equal(missingReserve.status, 503);
+  assert.equal(missingReserve.body.error.code, 'NETWORK_UNAVAILABLE');
+  ctx.horizon.state.failBaseReserve = false;
+
+  const prepared = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'XLM', amount: '1' },
+    '88888888-8888-4888-8888-888888888883',
+  );
+  assert.equal(prepared.status, 201);
+  ctx.horizon.setAccount(wallet.address, '5.0000000', {
+    sellingLiabilities: null,
+  });
+  const authorizeMissing = await request(ctx.app)
+    .post(`/api/v1/payments/intents/${prepared.body.intent.id}/authorize`)
+    .set(bearer(token));
+  assert.equal(authorizeMissing.status, 503);
+  assert.equal(authorizeMissing.body.error.code, 'NETWORK_UNAVAILABLE');
+});
+
+test('USDC payment requires spendable XLM to cover the network fee', async () => {
+  const issuer = createWallet();
+  const ctx = createPaymentsTestApp({
+    env: {
+      ...enabledEnv,
+      STELLAR_ASSET_ALLOWLIST: 'XLM,USDC',
+      USDC_ASSET_ISSUER: issuer.address,
+    },
+  });
+  const wallet = createWallet();
+  const recipient = createWallet();
+  ctx.horizon.setAccount(wallet.address, '1.0000000', {
+    usdcIssuer: issuer.address,
+    usdcBalance: '25.0000000',
+  });
+  ctx.horizon.setAccount(recipient.address, '5.0000000', {
+    usdcIssuer: issuer.address,
+    usdcBalance: '0.0000000',
+  });
+  const token = await authenticate(ctx.app, wallet);
+
+  const noFeeRoom = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'USDC', amount: '5' },
+    '99999999-9999-4999-8999-999999999991',
+  );
+  assert.equal(noFeeRoom.status, 400);
+  assert.equal(noFeeRoom.body.error.code, 'INSUFFICIENT_BALANCE');
+
+  ctx.horizon.setAccount(wallet.address, '1.0000100', {
+    usdcIssuer: issuer.address,
+    usdcBalance: '25.0000000',
+  });
+  const exactFee = await prepare(
+    ctx.app,
+    token,
+    { recipient: recipient.address, assetCode: 'USDC', amount: '5' },
+    '99999999-9999-4999-8999-999999999992',
+  );
+  assert.equal(exactFee.status, 201);
+  await request(ctx.app)
+    .post(`/api/v1/payments/intents/${exactFee.body.intent.id}/authorize`)
+    .set(bearer(token))
+    .expect(200);
 });
 
 test('cross-user intent access returns 404 and rate limits fail closed without a store', async () => {

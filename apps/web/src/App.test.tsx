@@ -19,18 +19,18 @@ const routes: readonly { path: string; heading: string; nav?: string }[] = [
 ];
 
 describe('Application routes', () => {
-  it.each(routes)('renders $path with its heading and layout', ({ path, heading, nav }) => {
+  it.each(routes)('renders $path with its heading and layout', async ({ path, heading, nav }) => {
     window.history.pushState({}, '', path);
     render(<App />);
 
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
 
     if (path !== '/') {
       expect(
         screen.getByRole('navigation', { name: 'Application navigation' }),
       ).toBeInTheDocument();
       expect(
-        within(screen.getByRole('main')).getByText(/This is a Phase 7 preview/),
+        within(screen.getByRole('complementary')).getByText(/Stellar Testnet only/),
       ).toBeInTheDocument();
       if (nav) {
         expect(screen.getByRole('link', { name: nav })).toHaveAttribute('aria-current', 'page');
@@ -68,9 +68,10 @@ describe('Landing page', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('INTELLIGENT PAYMENTS ON STELLAR')).toBeInTheDocument();
+    expect(screen.getAllByText('Stellar Testnet · Mainnet not enabled').length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText('Early product preview · Stellar Testnet').length,
-    ).toBeGreaterThanOrEqual(2);
+      screen.getByText('Stellar Testnet', { selector: '.landing-footer__bottom p' }),
+    ).toBeInTheDocument();
 
     for (const id of ['journey', 'benefits', 'security', 'final-cta']) {
       expect(document.getElementById(id)).not.toBeNull();
@@ -82,7 +83,7 @@ describe('Landing page', () => {
     const journey = document.getElementById('journey');
     expect(journey).not.toBeNull();
     expect(journey).toHaveTextContent('From payment instructions to verified transactions.');
-    expect(journey).toHaveTextContent('These four steps describe the intended product workflow.');
+    expect(journey).toHaveTextContent('All four steps run on Stellar Testnet');
     expect(within(journey as HTMLElement).getAllByRole('listitem').length).toBeGreaterThanOrEqual(
       4,
     );
@@ -125,7 +126,7 @@ describe('Landing page', () => {
     const footer = screen.getByRole('contentinfo');
     expect(footer).toHaveTextContent('How it works');
     expect(footer).toHaveTextContent('Help and Support');
-    expect(footer).toHaveTextContent('Early product preview · Stellar Testnet');
+    expect(footer).toHaveTextContent('Stellar Testnet');
     expect(footer).not.toHaveTextContent('Privacy');
     expect(footer).not.toHaveTextContent('Terms');
   });
@@ -166,7 +167,10 @@ describe('Landing page', () => {
       networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
     });
     vi.spyOn(Horizon.Server.prototype, 'loadAccount').mockResolvedValue({
-      balances: [{ asset_type: 'native', balance: '10.0000000' }],
+      subentry_count: 0,
+      num_sponsoring: 0,
+      num_sponsored: 0,
+      balances: [{ asset_type: 'native', balance: '10.0000000', selling_liabilities: '0.0000000' }],
     } as never);
 
     window.history.pushState({}, '', '/');
@@ -187,11 +191,13 @@ describe('Landing page', () => {
 });
 
 describe('Not found page', () => {
-  it('renders an honest not-found state', () => {
+  it('renders an honest not-found state', async () => {
     window.history.pushState({}, '', '/missing-page');
     render(<App />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
   });
 });

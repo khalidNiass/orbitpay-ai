@@ -63,16 +63,16 @@ function balanceErrorCopy(code: BalanceErrorCode | null): { title: string; body:
 
 function HeroBalanceCard() {
   const balanceStatus = useWalletStore((state) => state.balanceStatus);
-  const xlmBalance = useWalletStore((state) => state.xlmBalance);
+  const xlmSpendableBalance = useWalletStore((state) => state.xlmSpendableBalance);
   const balancesFetchedAt = useWalletStore((state) => state.balancesFetchedAt);
   const refreshBalances = useWalletStore((state) => state.refreshBalances);
   const isLoading = balanceStatus === 'idle' || balanceStatus === 'loading';
 
   let amount: ReactNode;
-  if (balanceStatus === 'success' && xlmBalance !== null) {
+  if (balanceStatus === 'success' && xlmSpendableBalance !== null) {
     amount = (
       <p className="wallet-hero-card__amount tabular">
-        {xlmBalance}
+        {xlmSpendableBalance}
         <span className="wallet-hero-card__unit"> {en.wallet.xlmLabel}</span>
       </p>
     );
@@ -114,6 +114,8 @@ function HeroBalanceCard() {
       </div>
 
       {amount}
+
+      <p className="wallet-hero-card__note">{en.wallet.heroNote}</p>
 
       {isLoading ? (
         <p className="wallet-hero-card__loading" role="status" aria-live="polite">
@@ -304,6 +306,10 @@ function ConnectedAccountCard({
 
       <dl className="wallet-account-details">
         <div>
+          <dt>{en.wallet.connectionStatusLabel}</dt>
+          <dd>{isWrongNetwork ? en.wallet.wrongNetworkBadge : en.wallet.connectedBadge}</dd>
+        </div>
+        <div>
           <dt>{en.wallet.walletProviderLabel}</dt>
           <dd>{en.wallet.walletProviderValue}</dd>
         </div>
@@ -423,7 +429,6 @@ export function WalletPage() {
       <header className="page-header wallet-header">
         <div className="wallet-header__copy">
           <h1>{page.title}</h1>
-          <p className="page-header__description">{page.description}</p>
         </div>
         <div
           className="wallet-header__badges"

@@ -270,6 +270,8 @@ export function createInMemoryPaymentRepository(): PaymentRepository & {
               patch.reservationReleasedAt = input.now;
               patch.committedAt = input.now;
             }
+          } else if (stored === undefined && intent.reservationReleasedAt === null) {
+            throw new Error('SPENDING_USAGE_ROW_MISSING');
           }
         }
 
@@ -291,6 +293,17 @@ export function createInMemoryPaymentRepository(): PaymentRepository & {
         }
         return updated;
       });
+    },
+
+    async findExpiredAwaitingApproval(now: Date): Promise<readonly PaymentIntentRecord[]> {
+      return [...intents.values()]
+        .filter(
+          (intent) =>
+            intent.status === 'AWAITING_APPROVAL' &&
+            intent.authorizationExpiresAt !== null &&
+            intent.authorizationExpiresAt.getTime() <= now.getTime(),
+        )
+        .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
     },
 
     async recordSecurityEvent(input): Promise<void> {

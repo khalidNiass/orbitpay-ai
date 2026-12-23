@@ -21,7 +21,7 @@ test.describe('Application shell and routes', () => {
       if (route.app) {
         await expect(page.getByRole('complementary')).toBeVisible();
         await expect(page.getByRole('banner')).toBeVisible();
-        await expect(page.getByRole('main')).toContainText('This is a Phase 7 preview.');
+        await expect(page.getByRole('complementary')).toContainText('Stellar Testnet only.');
         await expect(page.getByRole('link', { name: route.nav })).toHaveAttribute(
           'aria-current',
           'page',
@@ -82,7 +82,7 @@ test.describe('Application shell and routes', () => {
     await expect(menuButton).toBeFocused();
   });
 
-  test('account menu panel stays inside the viewport across mobile wrap boundaries', async ({
+  test('has one wallet control that stays inside the viewport across mobile wrap boundaries', async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -97,50 +97,35 @@ test.describe('Application shell and routes', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await expectNoHorizontalOverflow(page);
 
-        const trigger = page.locator('.account-menu__trigger');
-        const panel = page.locator('.account-menu__panel');
-        const connectButton = panel.getByRole('button', { name: 'Connect Wallet' });
-        await expect(panel).toBeHidden();
-
-        await trigger.focus();
-        await page.keyboard.press('Enter');
-        await expect(panel).toBeVisible();
+        const walletButton = page.locator('.topbar__wallet');
+        await expect(walletButton).toBeVisible();
+        await expect(page.locator('.account-menu')).toHaveCount(0);
 
         const bounds = await page.evaluate(() => {
-          const rect = (element: Element | null) => {
-            if (!element) throw new Error('Missing account menu element');
-            const box = element.getBoundingClientRect();
-            return {
+          const element = document.querySelector('.topbar__wallet');
+          if (!element) throw new Error('Missing wallet control');
+          const box = element.getBoundingClientRect();
+          return {
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            box: {
               left: box.left,
               right: box.right,
               top: box.top,
               bottom: box.bottom,
               width: box.width,
               height: box.height,
-            };
-          };
-          const panelElement = document.querySelector('.account-menu__panel');
-          return {
-            viewport: { width: window.innerWidth, height: window.innerHeight },
-            trigger: rect(document.querySelector('.account-menu__trigger')),
-            panel: rect(panelElement),
-            button: rect(panelElement?.querySelector('.btn') ?? null),
+            },
           };
         });
 
-        for (const box of [bounds.panel, bounds.button]) {
-          expect(box.left).toBeGreaterThanOrEqual(0);
-          expect(box.right).toBeLessThanOrEqual(bounds.viewport.width);
-          expect(box.top).toBeGreaterThanOrEqual(0);
-          expect(box.bottom).toBeLessThanOrEqual(bounds.viewport.height);
-        }
-        expect(bounds.trigger.width).toBeGreaterThanOrEqual(44);
-        expect(bounds.trigger.height).toBeGreaterThanOrEqual(44);
-        expect(bounds.button.width).toBeGreaterThanOrEqual(44);
-        expect(bounds.button.height).toBeGreaterThanOrEqual(44);
-        await expectNoHorizontalOverflow(page);
+        expect(bounds.box.left).toBeGreaterThanOrEqual(0);
+        expect(bounds.box.right).toBeLessThanOrEqual(bounds.viewport.width);
+        expect(bounds.box.top).toBeGreaterThanOrEqual(0);
+        expect(bounds.box.bottom).toBeLessThanOrEqual(bounds.viewport.height);
+        expect(bounds.box.width).toBeGreaterThanOrEqual(44);
+        expect(bounds.box.height).toBeGreaterThanOrEqual(44);
 
-        await connectButton.click();
+        await walletButton.click();
         const dialog = page.getByRole('dialog', {
           name: 'Connect Freighter Wallet',
         });
@@ -148,12 +133,7 @@ test.describe('Application shell and routes', () => {
         await expect(dialog.locator('.modal__close')).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
-        await expect(connectButton).toBeFocused();
-
-        await trigger.focus();
-        await page.keyboard.press('Enter');
-        await expect(panel).toBeHidden();
-        await expect(trigger).toBeFocused();
+        await expect(walletButton).toBeFocused();
       }
     }
   });
@@ -215,6 +195,9 @@ test.describe('Application shell and routes', () => {
   test('mobile theme switch lives in the drawer at 320, 375 and 768 while desktop keeps it in the top bar', async ({
     page,
   }) => {
+    // Three viewports with reloads and keyboard checks take about 26 s alone.
+    test.setTimeout(90_000);
+
     for (const width of [320, 375, 768] as const) {
       await page.setViewportSize({ width, height: width === 320 ? 480 : 720 });
       await page.emulateMedia({ colorScheme: 'dark' });

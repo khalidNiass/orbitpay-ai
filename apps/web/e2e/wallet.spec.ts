@@ -198,7 +198,48 @@ async function mockAuthApi(
     },
   });
 
-  await page.route('http://localhost:4000/api/v1/auth/**', async (route) => {
+  await page.route('**/api/v1/transactions**', async (route) => {
+    const origin = route.request().headers()['origin'] ?? 'http://127.0.0.1:4173';
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Content-Type': 'application/json',
+        Vary: 'Origin',
+      },
+      body: JSON.stringify({
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 5,
+        totalPages: 1,
+        hasMore: false,
+        summary: {
+          total: 0,
+          sent: 0,
+          received: 0,
+          successful: 0,
+          failed: 0,
+          pending: 0,
+          unverified: 0,
+          confirmed: 0,
+          orbitPay: 0,
+          external: 0,
+        },
+        supportedAssets: [{ code: 'XLM', issuer: null, assetKey: 'XLM' }],
+        excludedUnsupportedCount: 0,
+        meta: {
+          horizonFetchedAt: new Date().toISOString(),
+          windowLimit: 200,
+          windowFilled: false,
+        },
+      }),
+    });
+  });
+
+  await page.route('**/api/v1/auth/**', async (route) => {
     const request = route.request();
     const origin = request.headers()['origin'] ?? 'http://127.0.0.1:4173';
     const corsHeaders = {
@@ -286,6 +327,15 @@ async function mockHorizonAccount(
   balance: string,
 ): Promise<{ count: () => number }> {
   let requests = 0;
+  await page.route('https://horizon-testnet.stellar.org/ledgers**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] },
+      }),
+    });
+  });
   await page.route('https://horizon-testnet.stellar.org/accounts/**', async (route) => {
     requests += 1;
     const accountAddress =
@@ -297,6 +347,9 @@ async function mockHorizonAccount(
         id: accountAddress,
         account_id: accountAddress,
         sequence: '1',
+        subentry_count: 0,
+        num_sponsoring: 0,
+        num_sponsored: 0,
         balances: [
           {
             asset_type: 'native',
@@ -340,8 +393,8 @@ test.describe('Freighter wallet integration', () => {
     expect(auth.challenge).toBe(1);
     expect(auth.verify).toBe(1);
     expect((await getFakeWalletStats(page)).signRequests).toBe(1);
-    await expect(page.getByText(/9000\.1234567/).first()).toBeVisible();
-    await expect(page.getByText(/9000\.1234567/)).toHaveCount(2);
+    await expect(page.getByText(/8999\.1234567/)).toBeVisible();
+    await expect(page.getByText(/9000\.1234567/)).toBeVisible();
     await expect(page.getByText('USDC issuer not approved')).toBeVisible();
     await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
     await expect(page.getByText('Freighter / Varial', { exact: true })).toBeVisible();
@@ -361,7 +414,7 @@ test.describe('Freighter wallet integration', () => {
     await expect.poll(() => horizon.count()).toBe(2);
     await expect(page.getByRole('button', { name: 'Refresh balances' })).toBeVisible();
 
-    await expect(page.locator('.topbar .account-menu__label')).toHaveText('GB3K…JRMA');
+    await expect(page.locator('.topbar__wallet')).toContainText('GB3K…JRMA');
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByText(TESTNET_ADDRESS)).toHaveCount(0);
     await expect(
@@ -748,7 +801,8 @@ test.describe('Dashboard integration', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await expect(page.getByText(TESTNET_ADDRESS)).toBeVisible();
-    await expect(page.getByText(/9000\.1234567/)).toHaveCount(2);
+    await expect(page.getByText(/8999\.1234567/)).toBeVisible();
+    await expect(page.getByText(/9000\.1234567/)).toBeVisible();
     await expect(page.locator('.dashboard-network-badge')).toHaveText('Stellar Testnet');
     await expectDashboardSignedIn(page);
     await expect(
@@ -757,7 +811,9 @@ test.describe('Dashboard integration', () => {
     await expect(page.getByText('USDC issuer not approved')).toBeVisible();
     await expect(page.getByText('Not configured', { exact: true })).toBeVisible();
     await expect(page.getByText('No recent activity')).toBeVisible();
-    await expect(page.getByText('Transaction history is not connected yet.')).toBeVisible();
+    await expect(
+      page.getByText('Payments you send or receive on Stellar Testnet will appear here.'),
+    ).toBeVisible();
     const quickActions = page.locator('.dashboard-actions');
     await expect(quickActions.getByRole('link', { name: /Send Payment/ })).toHaveAttribute(
       'href',
@@ -771,9 +827,19 @@ test.describe('Dashboard integration', () => {
       'href',
       '/wallet',
     );
-    await expect(page.getByText('Receive', { exact: true })).toBeVisible();
-    await expect(page.getByText('Coming later', { exact: true })).toHaveCount(2);
-    await expect(page.getByText(/fake|sample|demo/i)).toHaveCount(0);
+    await expect(page.getByText('Review and sign in Freighter')).toBeVisible();
+    await expect(page.getByText('Show your Testnet address')).toBeVisible();
+    await expect(page.getByText(/coming later|fake|sample|demo/i)).toHaveCount(0);
+    await expect(page.getByText('Spendable balance')).toBeVisible();
+
+    await quickActions.getByRole('button', { name: /Receive/ }).click();
+    const receiveDialog = page.getByRole('dialog', { name: 'Receive on Stellar Testnet' });
+    await expect(receiveDialog).toBeVisible();
+    await expect(receiveDialog.getByText(TESTNET_ADDRESS)).toBeVisible();
+    await expect(receiveDialog.getByRole('button', { name: 'Copy address' })).toBeVisible();
+    await expect(receiveDialog.getByRole('img')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(receiveDialog).toBeHidden();
     expect(auth.refresh).toBe(1);
     expect(horizon.count()).toBe(1);
   });
@@ -872,12 +938,8 @@ test.describe('Dashboard integration', () => {
         expect(box.left).toBeGreaterThanOrEqual(0);
         expect(box.right).toBeLessThanOrEqual(width);
       }
-      if (width === 1440) {
-        expect(Math.abs((boxes[0]?.top ?? 0) - (boxes[1]?.top ?? 0))).toBeLessThan(2);
-        expect(boxes[1]?.left ?? 0).toBeGreaterThan(boxes[0]?.left ?? 0);
-      } else {
-        expect(boxes[1]?.top ?? 0).toBeGreaterThan(boxes[0]?.top ?? 0);
-      }
+      // The balance card comes first and the wallet details card follows it.
+      expect(boxes[1]?.top ?? 0).toBeGreaterThan(boxes[0]?.top ?? 0);
     }
 
     await page.setViewportSize({ width: 320, height: 900 });

@@ -5,6 +5,7 @@ import { findAllowedAsset, resolvePaymentAssetAllowlist } from '../stellar/confi
 import type { PaymentAsset, PaymentAssetAllowlist } from '../stellar/config.ts';
 import type { HorizonAccount, HorizonClient } from '../stellar/horizon.ts';
 import { formatStroops, normalizeAmount, parseStroops, utcDateKey, utcDateValue } from './money.ts';
+import { calculateSpendableXlm } from './xlm-balance.ts';
 import type { PaymentRepository, PaymentWarning } from './types.ts';
 
 // Phase 7 default limits, persisted as normal SpendingLimit rows on first use by
@@ -354,6 +355,18 @@ export async function validatePaymentDraft(
     balanceUnavailable = true;
   }
 
+  let xlmSpendableStroops: bigint | null = null;
+  if (!balanceUnavailable && sourceAccount !== null) {
+    try {
+      const baseReserveStroops = await horizon.getBaseReserveStroops();
+      const spendable = calculateSpendableXlm(sourceAccount, baseReserveStroops);
+      if (spendable === null) balanceUnavailable = true;
+      else xlmSpendableStroops = spendable.spendableStroops;
+    } catch {
+      balanceUnavailable = true;
+    }
+  }
+
   if (balanceUnavailable) {
     warnings.push({
       code: 'BALANCE_UNAVAILABLE',
@@ -380,17 +393,17 @@ export async function validatePaymentDraft(
   const amountStroops = parseStroops(normalizedAmount) ?? 0n;
   const reserveStroops = asset.code === 'XLM' ? amountStroops + BigInt(feeStroops) : amountStroops;
 
-  if (!balanceUnavailable && sourceAccount !== null) {
-    const assetBalance = findBalance(sourceAccount, asset);
+  if (!balanceUnavailable && sourceAccount !== null && xlmSpendableStroops !== null) {
     if (asset.code === 'XLM') {
-      if (assetBalance === null || assetBalance < amountStroops + BigInt(feeStroops)) {
+      if (xlmSpendableStroops < amountStroops + BigInt(feeStroops)) {
         warnings.push({
           code: 'INSUFFICIENT_BALANCE',
           severity: 'DANGER',
-          message: 'The amount plus the network fee exceeds your XLM balance.',
+          message: 'The amount plus the network fee exceeds your available XLM balance.',
         });
       }
     } else {
+      const assetBalance = findBalance(sourceAccount, asset);
       if (assetBalance === null) {
         warnings.push({
           code: 'INSUFFICIENT_BALANCE',
@@ -404,16 +417,11 @@ export async function validatePaymentDraft(
           message: 'The amount exceeds your available USDC balance.',
         });
       }
-      const xlmBalance = findBalance(sourceAccount, {
-        code: 'XLM',
-        issuer: null,
-        assetKey: 'XLM',
-      });
-      if (xlmBalance === null || xlmBalance < BigInt(feeStroops)) {
+      if (xlmSpendableStroops < BigInt(feeStroops)) {
         warnings.push({
           code: 'INSUFFICIENT_BALANCE',
           severity: 'DANGER',
-          message: 'Your XLM balance cannot cover the network fee.',
+          message: 'Your available XLM balance cannot cover the network fee.',
         });
       }
     }
