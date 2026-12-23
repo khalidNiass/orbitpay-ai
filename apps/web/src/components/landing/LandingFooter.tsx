@@ -17,10 +17,10 @@ export function LandingFooter() {
               <h2 className="landing-footer__title">{en.landing.footer.product}</h2>
               <ul className="landing-footer__links">
                 <li>
-                  <a href="#journey">{en.landing.footer.journey}</a>
+                  <a href="#features">{en.landing.footer.benefits}</a>
                 </li>
                 <li>
-                  <a href="#benefits">{en.landing.footer.benefits}</a>
+                  <a href="#journey">{en.landing.footer.journey}</a>
                 </li>
                 <li>
                   <a href="#security">{en.landing.footer.security}</a>

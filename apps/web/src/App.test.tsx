@@ -67,16 +67,16 @@ describe('Landing page', () => {
         name: 'Send money with AI. Stay in control.',
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText('INTELLIGENT PAYMENTS ON STELLAR')).toBeInTheDocument();
+    expect(screen.getByText('AI-POWERED PAYMENTS ON STELLAR')).toBeInTheDocument();
     expect(screen.getAllByText('Stellar Testnet · Mainnet not enabled').length).toBeGreaterThan(0);
     expect(
       screen.getByText('Stellar Testnet', { selector: '.landing-footer__bottom p' }),
     ).toBeInTheDocument();
 
-    for (const id of ['journey', 'benefits', 'security', 'final-cta']) {
+    for (const id of ['features', 'journey', 'security', 'assets', 'final-cta']) {
       expect(document.getElementById(id)).not.toBeNull();
     }
-    for (const id of ['features', 'how-it-works', 'stellar', 'pricing', 'faq']) {
+    for (const id of ['how-it-works', 'stellar', 'pricing', 'faq']) {
       expect(document.getElementById(id)).toBeNull();
     }
 
@@ -88,13 +88,18 @@ describe('Landing page', () => {
       4,
     );
 
-    expect(screen.getByText('Designed around the way you pay.')).toBeInTheDocument();
-    for (const benefit of [
-      'Simpler payment instructions',
-      'You stay in control',
-      'Built for individuals and businesses',
+    expect(screen.getByText('What you can do with Nuvora')).toBeInTheDocument();
+    for (const feature of [
+      'AI payment assistant',
+      'Wallet and Stellar payments',
+      'History and control',
     ]) {
-      expect(screen.getByRole('heading', { level: 3, name: benefit })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: feature })).toBeInTheDocument();
+    }
+
+    expect(screen.getByText('Supported assets and Testnet status')).toBeInTheDocument();
+    for (const asset of ['Supported assets', 'Stellar Testnet only']) {
+      expect(screen.getByRole('heading', { level: 3, name: asset })).toBeInTheDocument();
     }
 
     expect(screen.getByText('Your wallet. Your decisions.')).toBeInTheDocument();

@@ -118,10 +118,10 @@ export const en = {
   },
   landing: {
     hero: {
-      eyebrow: 'INTELLIGENT PAYMENTS ON STELLAR',
+      eyebrow: 'AI-POWERED PAYMENTS ON STELLAR',
       title: 'Send money with AI. Stay in control.',
       subtitle:
-        'Nuvora is building a smarter way for individuals and businesses to manage Stellar payments. Describe what you need, review the details and stay in control of every approval.',
+        'Tell Nuvora who you want to pay and how much. Its AI assistant understands your instructions, prepares and validates the payment, and guides you through wallet approval. Your transaction is then submitted to Stellar and verified on-chain.',
       primaryCta: 'Explore Nuvora',
       secondaryCta: 'See how it works',
       note: 'Stellar Testnet · Mainnet not enabled',
@@ -197,20 +197,34 @@ export const en = {
       ],
     },
     benefits: {
-      eyebrow: 'Benefits',
-      title: 'Designed around the way you pay.',
+      eyebrow: 'What you can do',
+      title: 'What you can do with Nuvora',
       items: [
         {
-          title: 'Simpler payment instructions',
-          body: 'Turn natural-language requests into structured payment details.',
+          title: 'AI payment assistant',
+          body: 'Describe a payment in plain language. Nuvora interprets the details, asks for missing information, and prepares a structured payment.',
         },
         {
-          title: 'You stay in control',
-          body: 'Review every detail before authorizing a transaction.',
+          title: 'Wallet and Stellar payments',
+          body: 'Connect Freighter, view XLM and configured USDC balances, review recipient, amount, asset, fees and limits, then approve and sign in your wallet.',
         },
         {
-          title: 'Built for individuals and businesses',
-          body: 'One focused experience for managing Stellar payments.',
+          title: 'History and control',
+          body: 'View payment records and statuses, inspect transaction details, and rely on spending limits and wallet approval for every payment.',
+        },
+      ],
+    },
+    assets: {
+      eyebrow: 'Supported assets and network',
+      title: 'Supported assets and Testnet status',
+      items: [
+        {
+          title: 'Supported assets',
+          body: 'XLM is supported. USDC is supported only when a verified Stellar Testnet issuer is configured and your wallet has the matching trustline.',
+        },
+        {
+          title: 'Stellar Testnet only',
+          body: 'Nuvora runs on Stellar Testnet. Mainnet payments are disabled. Freighter must be set to Stellar Testnet.',
         },
       ],
     },

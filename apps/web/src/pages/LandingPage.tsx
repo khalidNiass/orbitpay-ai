@@ -11,6 +11,7 @@ import type { IconName } from '../components/ui/Icon';
 
 const benefitIcons: readonly IconName[] = ['sparkles', 'shield', 'check'];
 const securityIcons: readonly IconName[] = ['shield', 'lock', 'check'];
+const assetIcons: readonly IconName[] = ['globe', 'lock'];
 
 export function LandingPage() {
   const landingRef = useRef<HTMLDivElement>(null);
@@ -129,17 +130,15 @@ export function LandingPage() {
           </div>
         </section>
 
-        <PaymentJourney />
-
         <section
-          className="landing-section landing-section--tinted benefits"
-          id="benefits"
-          aria-labelledby="benefits-title"
+          className="landing-section landing-section--tinted features"
+          id="features"
+          aria-labelledby="features-title"
         >
           <div className="container">
             <header className="landing-section__head" data-reveal>
               <p className="landing-eyebrow">{en.landing.benefits.eyebrow}</p>
-              <h2 className="landing-section__title" id="benefits-title">
+              <h2 className="landing-section__title" id="features-title">
                 {en.landing.benefits.title}
               </h2>
             </header>
@@ -162,6 +161,8 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <PaymentJourney />
 
         <section
           className="landing-section security"
@@ -194,6 +195,38 @@ export function LandingPage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          </div>
+        </section>
+
+        <section
+          className="landing-section landing-section--tinted assets"
+          id="assets"
+          aria-labelledby="assets-title"
+        >
+          <div className="container">
+            <header className="landing-section__head" data-reveal>
+              <p className="landing-eyebrow">{en.landing.assets.eyebrow}</p>
+              <h2 className="landing-section__title" id="assets-title">
+                {en.landing.assets.title}
+              </h2>
+            </header>
+
+            <div className="benefits__grid">
+              {en.landing.assets.items.map((item, index) => (
+                <article className="benefit-card" key={item.title} data-reveal>
+                  <div className="benefit-card__top">
+                    <span className="benefit-card__icon">
+                      <Icon name={assetIcons[index] ?? 'globe'} size={22} />
+                    </span>
+                    <span className="benefit-card__index tabular">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <h3 className="benefit-card__title">{item.title}</h3>
+                  <p className="benefit-card__body">{item.body}</p>
+                </article>
+              ))}
             </div>
           </div>
         </section>

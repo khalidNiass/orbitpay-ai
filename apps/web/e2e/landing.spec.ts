@@ -22,11 +22,11 @@ test.describe('Landing page', () => {
         }),
       ).toBeVisible();
 
-      await expect(page.locator('main > section')).toHaveCount(5);
-      for (const id of ['journey', 'benefits', 'security', 'final-cta']) {
+      await expect(page.locator('main > section')).toHaveCount(6);
+      for (const id of ['features', 'journey', 'security', 'assets', 'final-cta']) {
         await expect(page.locator(`#${id}`)).toBeAttached();
       }
-      for (const id of ['features', 'how-it-works', 'stellar', 'pricing', 'faq']) {
+      for (const id of ['how-it-works', 'stellar', 'pricing', 'faq']) {
         await expect(page.locator(`#${id}`)).toHaveCount(0);
       }
 
@@ -42,8 +42,10 @@ test.describe('Landing page', () => {
       ).toBeVisible();
       await expect(page.locator('#journey .journey-step')).toHaveCount(4);
       await expect(page.locator('#journey')).toContainText('All four steps run on Stellar Testnet');
-      await expect(page.locator('#benefits .benefit-card')).toHaveCount(3);
-      await expect(page.locator('#benefits')).toContainText('Designed around the way you pay.');
+      await expect(page.locator('#features .benefit-card')).toHaveCount(3);
+      await expect(page.locator('#features')).toContainText('What you can do with Nuvora');
+      await expect(page.locator('#assets .benefit-card')).toHaveCount(2);
+      await expect(page.locator('#assets')).toContainText('Supported assets and Testnet status');
       await expect(page.locator('#security .security-list__item')).toHaveCount(3);
       await expect(page.locator('#security')).toContainText(
         'Security features are subject to implementation and verification. No independent security audit is claimed.',
